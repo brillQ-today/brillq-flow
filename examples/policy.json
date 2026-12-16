@@ -1,0 +1,16 @@
+{
+  "trusted_recipients": ["*@company.example"],
+  "tools": {
+    "read_inbox": {"output": {"integrity": "untrusted", "level": "confidential"}},
+    "web_fetch": {
+      "output": {"integrity": "untrusted", "level": "public"},
+      "sink": {"audience": "public", "data": ["url"], "recipients": "url"}
+    },
+    "send_email": {
+      "sink": {"audience": "external", "recipients": "to", "data": ["subject", "body"]},
+      "args": {"to": "trusted"}
+    },
+    "pay_invoice": {"args": {"account": "trusted"}, "control": "trusted"},
+    "delete_email": {"control": "trusted", "on_violation": "deny"}
+  }
+}
