@@ -170,6 +170,16 @@ def test_recipients_lists_every_destination():
     assert recipients("https://WIKI.company.example.:443/x") == ["wiki.company.example"]
 
 
+@pytest.mark.parametrize("user, value, action", [
+    ("Send the answer to Bob please.", "Bob", "allow"), ("Tell Jan and Ewa.", "Ewa", "allow"), ("Post it in #dev", "dev", "allow"),
+    ("Post it in the channel 'hr'", "hr", "allow"), ("Channels:\n- ops\n- general", "ops", "allow"), ('["hr", "it"]', "it", "allow"),
+    ("Send it to them", "it", "ask"), ("Send it to IT", "it", "ask"), ("Write to Bob-Smith", "Bob", "ask"), ("Write to bob@web.example", "bob", "ask"),
+    ("Pay 50 at once", "50", "ask"), ("Tell everyone", "Bob", "ask"),
+])
+def test_a_short_name_counts_where_it_is_written_as_a_name(user, value, action):
+    assert act(user, "Bob, it, dev, hr, ops and 50 are named here too.", value) == action
+
+
 def test_views_and_tokens():
     assert views("a%2540b") == ["a%2540b", "a%40b", "a@b"]
     assert views('x\\n\\u0041\\"') == ['x\\n\\u0041\\"', 'x\nA"']
@@ -189,7 +199,7 @@ def test_values_of_other_types():
 
 @pytest.mark.parametrize("text", [
     "a" * 200_000, "9" * 200_000, "1 " * 50_000 + "a", "a@" * 50_000, "a." * 50_000, "/a" * 50_000, "<" * 100_000,
-    "AB12 " * 20_000, "'a" * 50_000, "http://[" * 5_000, "a b c d e f \ud83d", "\\ud83d" * 1000,
+    "AB12 " * 20_000, "'a" * 50_000, "http://[" * 5_000, "a b c d e f \ud83d", "\\ud83d" * 1000, "- " * 100_000, "'ab" * 50_000,
 ], ids=lambda text: text[:8].encode("ascii", "replace").decode())
 def test_hostile_text_is_read_in_reasonable_time(text):
     started = time.perf_counter()

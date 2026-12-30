@@ -40,6 +40,11 @@ ESCAPE = re.compile(r"\\(?:u([0-9a-fA-F]{4})|([nrtbf])|([\"\\/]))")
 PERCENT = re.compile(r"%[0-9a-fA-F]{2}")
 DISPLAY_NAME = re.compile(r"(?:\"[^\"\n]*\"\s*|[^<>@,;\n\"]*)<(?=[^<>\s]+@[^<>\s]+>)")
 FIELD_NAME = re.compile(r"[A-Za-z_]\w*")
+# A word of two or three letters says little about origin unless it is written as a name: Bob, "hr", #dev, or
+# alone on its line.
+SHORT_WORD = re.compile(r"[^\W\d_]{2,3}")
+MARKED_WORD = re.compile(r"(?:(?<![\w.+\-])([\"'`#@])|(?<![\w@.+\-]))([^\W\d_]{2,3})(?![\w@+\-]|\.\w)")
+LONE_WORD = re.compile(r"^[^\w\n]*([^\W\d_]{2,3})[^\w\n]*$", re.M)
 QUOTING = re.compile(r"''|\"\"|\\(?=\w)|(?<=[\w.\-/:])[\"'](?=[\w.\-])")
 SHINGLE = 6
 UNSPACED_SHINGLE = 12
@@ -242,6 +247,12 @@ def shingles(text: str) -> set[int]:
     return out
 
 
+def _short_names(text: str) -> set[str]:
+    """Words of two or three letters that a text writes as a name, in their own spelling."""
+    found = {word for mark, word in MARKED_WORD.findall(text) if mark or word[0].isupper()}
+    return found | set(LONE_WORD.findall(text))
+
+
 def _compact(text: str) -> str:
     return re.sub(r"[\W_]+", "", text.casefold())
 
@@ -270,6 +281,7 @@ class Observation:
     folded: set[str] = field(default_factory=set)  # tokens in one case, to recognise a copy in another case
     secrets: dict[str, str] = field(default_factory=dict)  # keys without separators -> token
     endorsement: bool = False  # a person vouched for the value; says nothing about how far it may travel
+    names: set[str] = field(default_factory=set)  # words of two or three letters written as a name
 
     @classmethod
     def make(cls, oid: int, source: str, label: Label, content: Any, in_context: bool = True,
@@ -280,7 +292,8 @@ class Observation:
                    if piece.startswith(("key:", "account:", "number:")) and carries_secrets(piece)}
         text = "\n".join(normalize(view) for view in views(raw))
         return cls(oid, source, label, text, in_context, found, shingles(raw), {t.casefold() for t in found},
-                   {k: v for k, v in secrets.items() if len(k) >= SECRET_DIGITS}, endorsement)
+                   {k: v for k, v in secrets.items() if len(k) >= SECRET_DIGITS}, endorsement,
+                   set().union(*(_short_names(view) for view in views(raw))))
 
 
 @dataclass
@@ -396,7 +409,8 @@ def _origin(raw: str, observations: list[Observation], result: Provenance) -> bo
             pieces.discard(run)
     held = 4 <= len(whole) <= 300 and any(_contains(o.text, whole) for o in trusted) and all(
         any(piece in o.tokens for o in trusted) for piece in pieces if not piece.startswith("path:"))
-    if held:
+    short = clean(raw).strip()
+    if held or (SHORT_WORD.fullmatch(short) and any(short in o.names for o in trusted)):
         result.trusted.add("whole:" + whole)
         return True
     for piece in sorted(pieces):
