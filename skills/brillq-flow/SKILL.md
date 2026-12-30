@@ -10,9 +10,9 @@ compatibility: Requires Python 3.10+ and the brillq-flow package (pip install gi
 ## Steps
 
 1. List the agent's tools. For MCP servers, save the `tools/list` result as JSON.
-2. Write a starter policy: `brillq-flow init --tools tools.json --trusted-recipient "*@<company domain>" > policy.json`. For Claude Code use `--preset claude-code`.
+2. Write a starter policy: `brillq-flow init --tools tools.json --trusted-recipient "*@<company domain>" > policy.json`. For Claude Code use `--preset claude-code`. The starter policy asks about every tool that acts, and about every tool whose name it cannot place, once untrusted data has been read.
 3. Review every rule with the user; the starter rules are guesses from tool names:
-   - `output`: results written by other people or fetched from outside are `untrusted`; private data is `confidential`;
+   - `output`: results written by other people or fetched from outside are `untrusted`, and so are names that other people choose (channels, users, files); private data is `confidential`;
    - tools that send data get a `sink` with its `audience`, the `data` arguments and the `recipients` argument (a list if there are several, such as `to`, `cc` and `bcc`);
    - recipients, accounts and destinations go in `args` as `trusted`;
    - deleting, paying, deploying and running code get `"control": "trusted"`.

@@ -10,7 +10,8 @@ First public release.
 - `Flow` with `check`, `call`, `guard`, approvals, endorsements, declassifications and a decision log.
 - Handles (`store`, `resolve`, `reveal`, `quarantine`) to keep untrusted content out of the model's context.
 - `replay` for OpenAI Chat Completions, OpenAI Responses, Anthropic Messages, Claude Code transcripts and plain events.
-- `audit`, starter policies from tool lists, a Claude Code preset and a Claude Code `PreToolUse` hook.
+- `audit`, starter policies from tool lists that ask about every tool whose name they cannot place, a Claude Code preset and a Claude Code `PreToolUse` hook.
+- Measured on recorded attacks of AgentDojo, on InjecAgent and on the tools of GitHub's MCP server (`validation/`).
 - Example policy and conversation in `examples/`, Agent Skill in `skills/brillq-flow`.
 - `brillq-flow demo`: a tour on built-in sample data that needs no setup, and an overview when the command is run without arguments.
 - Coloured output on terminals (switched off by `NO_COLOR`), one-line messages instead of tracebacks for wrong input, and `python -m brillq_flow` as a second way to start the tool.

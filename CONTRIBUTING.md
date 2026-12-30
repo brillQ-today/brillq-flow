@@ -65,6 +65,7 @@ GitHub runs the same checks for every pull request, on Linux with Python 3.10 to
 | [`replay.py`](src/brillq_flow/replay.py) | Replay a recorded agent conversation against a policy: which tool calls it would allow, ask about or deny |
 | [`visual.py`](src/brillq_flow/visual.py) | The picture and the report of a checked conversation: where each argument came from, and which calls were held back |
 | [`examples/`](examples) | files that the README and the tests use |
+| [`validation/`](validation) | measurements on data made by others |
 | [`skills/`](skills) | the skill that teaches coding agents to use the library |
 | [`tests/`](tests) | the tests; `test_console.py` and `test_report.py` are the same in every brillQ library |
 | `_console.py`, `_stage.py` | terminal output and drawing, the same files in all ten brillQ libraries: please open an issue before you change them |

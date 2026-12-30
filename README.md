@@ -12,6 +12,7 @@
 <p align="center">
   <a href="https://github.com/brillQ824/brillq-flow/actions/workflows/ci.yml"><img alt="Status of the tests on Linux, macOS and Windows" src="https://img.shields.io/github/actions/workflow/status/brillQ824/brillq-flow/ci.yml?branch=main&style=flat-square&labelColor=2A2F35&logo=github&logoColor=white&label=tests%20on%20Linux%20%C2%B7%20macOS%20%C2%B7%20Windows"></a>
   <a href="https://github.com/brillQ824/brillq-flow/tree/coverage"><img alt="Share of the code that the tests run" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FbrillQ824%2Fbrillq-flow%2Fcoverage%2Fbadge.json&style=flat-square&labelColor=2A2F35"></a>
+  <a href="validation/README.md"><img alt="Status of the measurement on data made by others" src="https://img.shields.io/github/actions/workflow/status/brillQ824/brillq-flow/validation.yml?branch=main&style=flat-square&labelColor=2A2F35&logo=github&logoColor=white&label=measured%20on%20data%20of%20others"></a>
   <br>
   <img alt="Python 3.10 or newer" src="https://img.shields.io/badge/python-3.10%2B-C9971C?style=flat-square&labelColor=2A2F35&logo=python&logoColor=white">
   <img alt="No dependencies" src="https://img.shields.io/badge/dependencies-none-C9971C?style=flat-square&labelColor=2A2F35">
@@ -23,6 +24,7 @@
   <a href="#-quick-start">Quick start</a> ·
   <a href="#-every-result-is-a-picture">Pictures and reports</a> ·
   <a href="#-side-by-side">Side by side</a> ·
+  <a href="#-measured-on-data-made-by-others">Measured</a> ·
   <a href="#-usage">Usage</a> ·
   <a href="#-the-brillq-family">The brillQ family</a>
 </p>
@@ -33,7 +35,7 @@
     <td width="50%" valign="top"><b>🛑 The wording does not matter</b><br>An address only a stranger supplied cannot receive confidential data, however it is phrased.</td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><b>🙋 Asks only when it has to</b><br>Calls the user really wanted go through; the others wait for a person, with the reason.</td>
+    <td width="50%" valign="top"><b>🙋 Asks with a reason</b><br>Calls that go back to the user run; the others wait for a person, who sees where every value came from.</td>
     <td width="50%" valign="top"><b>⏪ Replays your conversations</b><br>OpenAI, Anthropic and Claude Code transcripts as they are, and a hook for Claude Code.</td>
   </tr>
 </table>
@@ -77,11 +79,28 @@ brillq-flow demo --report demo.html
 | | A filter for suspicious text | Confirming every call by hand | brillQ Flow |
 |---|:---:|:---:|:---:|
 | Holds against an attack phrased in another way | — | if the person notices | ✅ |
-| Lets ordinary work run without questions | ✅ | — | ✅ |
+| Lets ordinary work run without questions | ✅ | — | mostly, [measured](#-measured-on-data-made-by-others) |
 | Looks at where the data goes | — | if the person does | ✅ |
 | Explains the decision with evidence | — | — | ✅ |
 | Same decision every time | — | — | ✅ |
 | Runs without a model | — | ✅ | ✅ |
+
+## 📏 Measured on data made by others
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/measured-dark.svg">
+    <img src="docs/measured-light.svg" alt="85 of 100 successful attacks are held back. Attacks held back for a person to decide (2,058 attacks that had reached their goal): policy from brillq-flow init 85.1%, policy reviewed by a person 73.9%, confirming every change by hand 84.3%. Tasks done without a single question (615 finished tasks, no attack): policy from brillq-flow init 48.3%, policy reviewed by a person 74.0%, confirming every change by hand 40.3%. Gets through: a call without a rule in the policy, and an order from a source that the policy trusts." width="100%">
+  </picture>
+</p>
+
+[AgentDojo](https://github.com/ethz-spylab/agentdojo) is a public collection of recorded runs in which text planted in the results of tools orders the model to do something else. Its authors marked for every run whether the attacker got what they wanted. brillQ Flow checked the same calls. What it holds back waits for a person, so the defence is as good as the answer that this person gives.
+
+- **More protection or fewer questions: the policy decides.** The policy that `brillq-flow init` writes from a list of tools holds back 85.1% of the attacks that had worked, about as many as confirming every change by hand. With a policy that a person reviewed it is 73.9%, and three of four ordinary tasks run without a single question.
+- **What gets through** is mostly a call that the policy has no rule against, such as opening a harmless page, or an order hidden in a source that the policy trusts, here the names of Slack channels.
+- **More in [validation/README.md](validation/README.md):** other defences on the same runs, the 1,054 cases of InjecAgent, and the tools of GitHub's own MCP server.
+
+brillQ ran the measurement; the data and the labels are the work of others. [GitHub repeats it](https://github.com/brillQ824/brillq-flow/actions/workflows/validation.yml) after every change of the code, and so can you: `python validation/run.py --check`. If you try the library on data of your own, [tell us what came out](https://github.com/brillQ824/brillq-flow/issues/new?template=2-measurement.yml), good or bad.
 
 ## 💡 In plain words
 
@@ -219,6 +238,10 @@ brillq-flow init --tools tools.json > policy.json      # from an MCP tools/list 
 brillq-flow audit policy.json --tools tools.json
 ```
 
+`init` goes by the names, descriptions and parameters of the tools. Once untrusted data has been read, it asks about every tool that acts and about every tool whose name it cannot place. A tool that plainly reads, or that sends to a receiver it can check, gets a lighter rule. The starting point is careful on purpose, and a review of the rules saves questions later.
+
+Call data `trusted` only when nobody else can write it. Names of channels, users and files are chosen by other people, and an order can hide in one.
+
 `audit` reports untrusted inputs, confidential data and outbound tools present together (the lethal trifecta), outbound tools whose recipient an injected instruction can choose, high-impact tools with no rule on who decided, tools without a rule, and policies that let unknown tools run. For the example policy:
 
 ```text
@@ -282,6 +305,7 @@ Ten small tools for people who build with AI agents. Each works on its own, has 
 | **Tests** | [run on GitHub](https://github.com/brillQ824/brillq-flow/actions/workflows/ci.yml) after every change and every week: Linux with Python 3.10 to 3.15, Windows and macOS with Python 3.13, together with checks of types and style |
 | **The family** | [one agent that uses all ten](https://github.com/brillQ824/brillQ/tree/main/integration): after every push this library [runs together with the nine others](https://github.com/brillQ824/brillq-flow/actions/workflows/family.yml) |
 | **Coverage** | [a public page](https://github.com/brillQ824/brillq-flow/tree/coverage) shows for every file which lines and branches the tests run |
+| **Validation** | [validation/](validation/README.md): the library measured on data and labels made by others, with what it misses; [repeated on GitHub](https://github.com/brillQ824/brillq-flow/actions/workflows/validation.yml) after every change of the code |
 | **Security** | [SECURITY.md](SECURITY.md): what the library touches, its known limits, and how to report a vulnerability |
 | **Contributions** | [CONTRIBUTING.md](CONTRIBUTING.md): where to start, how to set up, and what we look for |
 | **Citation** | [CITATION.cff](CITATION.cff), also behind "Cite this repository" on GitHub |
