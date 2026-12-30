@@ -4,7 +4,6 @@ numbers, key-like strings, phrases) against everything the agent has observed.""
 from __future__ import annotations
 
 import hashlib
-import json
 import re
 import unicodedata
 from collections.abc import Callable, Iterable, Iterator
@@ -106,10 +105,7 @@ def _strings(value: Any) -> Iterator[str]:
     elif isinstance(value, (bytes, bytearray)):
         yield value.decode("utf-8", "replace")
     else:
-        try:
-            yield json.dumps(value, default=str, ensure_ascii=False)
-        except (TypeError, ValueError):
-            yield str(value)
+        yield str(value)
 
 
 def to_text(value: Any) -> str:
@@ -298,7 +294,7 @@ class Provenance:
     whole_trusted: bool = False
     pieces: int = 0
 
-    def label(self, context: Label, declassified: dict[str, str] | None = None, data_mode: str = "provenance") -> Label:
+    def label(self, context: Label, declassified: dict[str, str] | None = None) -> Label:
         """The label of the value: untrusted if a piece came only from untrusted data, or if pieces were made
         up while the context was untrusted; the highest level of what it copied."""
         untrusted_sources = set().union(*self.untrusted.values()) if self.untrusted else set()
@@ -311,8 +307,6 @@ class Provenance:
         if not trusted and not untrusted_sources:
             untrusted_sources = set(context.sources)
         level = max((found for _, _, found in self.levels(declassified)), default=0)
-        if data_mode == "context":
-            level = max(level, level_index(context.level))
         return Label(trusted, LEVELS[level], frozenset(untrusted_sources if not trusted else ()))
 
     def levels(self, declassified: dict[str, str] | None = None) -> list[tuple[Observation, str, int]]:
