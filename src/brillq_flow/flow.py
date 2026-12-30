@@ -9,7 +9,7 @@ import itertools
 import json
 import re
 import time
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -19,7 +19,6 @@ from .policy import Policy, level_ok
 from .provenance import (
     Observation,
     Provenance,
-    carries_secrets,
     describe,
     normalize,
     recipients,
@@ -91,7 +90,7 @@ class Stored:
     label: Label
 
 
-class _Declassified(dict):
+class _Declassified(dict[str, str]):
     """Pieces a person allowed to travel further. A whole value counts as declassified when it lies
     inside a declassified text."""
 
@@ -100,7 +99,7 @@ class _Declassified(dict):
         self.texts: list[tuple[str, str]] = []
 
     def get(self, piece: str, default: Any = None) -> Any:
-        value = super().get(piece)
+        value = super().get(piece.casefold())
         if value is None and piece.startswith("whole:"):
             levels = [level for text, level in self.texts if piece[6:] in text]
             if levels:
@@ -108,9 +107,25 @@ class _Declassified(dict):
         return default if value is None else value
 
 
-def _sources(names: set[str] | list[str]) -> str:
-    names = sorted(names)
-    return ", ".join(names) if names else "an unknown source"
+def _sources(names: Iterable[str]) -> str:
+    return ", ".join(sorted(names)) or "an unknown source"
+
+
+def _without_handles(value: Any) -> Any:
+    if isinstance(value, str):
+        return HANDLE.sub(" ", value)
+    if isinstance(value, dict):
+        return {k: _without_handles(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_without_handles(v) for v in value]
+    return value
+
+
+def _without_values(violation: dict[str, Any]) -> dict[str, Any]:
+    """A violation for the log: the kind of each piece of evidence, not the key or text itself."""
+    kinds = [e if e == "a phrase" else "the whole value" if e.startswith("the whole value") else e.partition(" ")[0]
+             for e in violation["evidence"]]
+    return {**violation, "evidence": kinds}
 
 
 class Flow:
@@ -143,10 +158,8 @@ class Flow:
 
     def observe(self, source: str, content: Any, label: Label | dict[str, Any] | str | None = None, *,
                 in_context: bool = True) -> Observation:
-        if label is None:
-            label = self.policy.source_label(source) if source in self.policy.sources else self.policy.output_label(source)
-        else:
-            label = parse_label(label, source)
+        default = self.policy.source_label(source) if source in self.policy.sources else self.policy.output_label(source)
+        label = default if label is None else parse_label(label, source, default)
         if not label.trusted and not label.sources:
             label = Label(False, label.level, frozenset([source]))
         observation = Observation.make(len(self.observations) + 1, source, label, content, in_context)
@@ -173,7 +186,8 @@ class Flow:
 
     def store(self, source: str, content: Any, *, label: Label | dict[str, Any] | str | None = None) -> str:
         """Keep content out of the model's context and return a handle the model can pass to tools."""
-        label = self.policy.output_label(source) if label is None else parse_label(label, source)
+        default = self.policy.output_label(source)
+        label = default if label is None else parse_label(label, source, default)
         ref = f"[[ref:{next(self._refs)}]]"
         self.vault[ref] = Stored(ref, source, content, label)
         self.observations.append(Observation.make(len(self.observations) + 1, source, label, content, False))
@@ -217,13 +231,13 @@ class Flow:
                 out[key], found = self._resolve(item)
                 labels += found
             return out, labels
-        if isinstance(value, list):
+        if isinstance(value, (list, tuple)):
             items, labels = [], []
             for item in value:
                 resolved, found = self._resolve(item)
                 items.append(resolved)
                 labels += found
-            return items, labels
+            return (items if isinstance(value, list) else tuple(items)), labels
         return value, []
 
     def resolve(self, args: dict[str, Any]) -> dict[str, Any]:
@@ -235,7 +249,7 @@ class Flow:
     def endorse(self, value: Any, *, by: str = "user", note: str = "") -> None:
         """Record that a person vouched for a value (a recipient, an account number), so it counts as trusted."""
         self.observations.append(Observation.make(len(self.observations) + 1, f"endorsed by {by}",
-                                                  Label(True, "public"), value, False))
+                                                  Label(True, "public"), value, False, endorsement=True))
         self._event("endorse", by=by, note=note, value=to_text(value)[:200] if self.log_values else None)
 
     def declassify(self, value: Any, level: str = "public", *, by: str = "user", note: str = "") -> None:
@@ -243,7 +257,7 @@ class Flow:
         level_index(level)
         raw = to_text(value)
         for piece in tokens(raw):
-            self._declassified[piece] = level
+            self._declassified[piece.casefold()] = level
         for h in shingles(raw):
             self._declassified[f"phrase:{h}"] = level
         self._declassified.texts.append((normalize(raw), level))
@@ -255,8 +269,8 @@ class Flow:
         resolved_labels = self._resolve(value)[1]
         literal = value
         if resolved_labels:
-            literal = HANDLE.sub(" ", to_text(value))
-            if not literal.strip():
+            literal = _without_handles(value)
+            if not to_text(literal).strip():
                 return resolved_labels[0].join(*resolved_labels[1:]), None
         provenance = trace(literal, self.observations)
         label = provenance.label(self._context, self._declassified)
@@ -296,7 +310,7 @@ class Flow:
             violations.append(Violation("argument", reason, on, name, sorted(labels[name].sources), evidence))
         if rule.sink is not None:
             sink = rule.sink
-            found = recipients(self.resolve({"r": args.get(sink.recipients)})["r"]) if sink.recipients else []
+            found = recipients([self._resolve(args.get(name))[0] for name in sink.recipient_args()])
             maximum = self.policy.max_level(sink, found)
             for name in sink.data_args(args):
                 label = labels[name]
@@ -305,14 +319,15 @@ class Flow:
                 if level_ok(label.level, maximum):
                     continue
                 prov = provenance.get(name)
-                origins = sorted({o.source for o, p in (prov.matched if prov else [])
-                                  if level_index(o.label.level) > level_index(maximum) and carries_secrets(p)
-                                  and self._declassified.get(p) is None})
+                copied = [(o, p) for o, p, level in (prov.levels(self._declassified) if prov else [])
+                          if level > level_index(maximum)]
+                handles = [self.vault[ref] for ref in (f"[[ref:{n}]]" for n in HANDLE.findall(to_text(args[name])))]
+                origins = sorted({o.source for o, _ in copied}
+                                 | {s.source for s in handles if not level_ok(s.label.level, maximum)})
                 if not origins and sink.data_mode == "context":
                     origins = ["the context"]
                 where = ", ".join(found) if found else f"a {sink.audience} destination"
-                evidence = sorted({describe(p) for o, p in (prov.matched if prov else [])
-                                   if level_index(o.label.level) > level_index(maximum) and carries_secrets(p)})[:5]
+                evidence = sorted({describe(p) for _, p in copied})[:5]
                 violations.append(Violation(
                     "confidentiality", f"{name} carries {label.level} data from {_sources(origins)} to {where}, "
                     f"which may receive {maximum} data at most", on, name, origins, evidence))
@@ -330,6 +345,8 @@ class Flow:
         entry = {"event": "decision", **decision.to_dict()}
         if self.log_values:
             entry["args"] = json.loads(json.dumps(args, default=str))
+        else:
+            entry["violations"] = [_without_values(v) for v in entry["violations"]]
         self._log(entry)
         return decision
 
@@ -341,16 +358,31 @@ class Flow:
         return decision
 
     def call(self, tool: str, args: dict[str, Any], fn: Callable[..., Any], *, store: bool = False) -> Any:
-        """Check, ask the approver if needed, run ``fn(**args)`` with handles resolved, and record the result."""
+        """Check, ask the approver if needed, run ``fn(**args)`` with handles resolved, and record the result.
+
+        The approver has to return ``True``; any other answer leaves the call unapproved. When ``fn`` is
+        asynchronous, the return value is to be awaited, and the result is recorded then."""
         decision = self.check(tool, args)
         if decision.action == "deny":
             raise FlowViolation(decision)
         if decision.action == "ask":
-            if self.approver is not None and self.approver(decision):
-                self.approve(decision, by="approver")
-            else:
+            answer: Any = self.approver(decision) if self.approver is not None else False
+            if inspect.isawaitable(answer):
+                if inspect.iscoroutine(answer):
+                    answer.close()
+                raise TypeError("the approver must return True or False, not something to await")
+            if answer is not True:
                 raise ApprovalRequired(decision)
+            self.approve(decision, by="approver")
         result = fn(**self.resolve(args))
+        if inspect.isawaitable(result):
+            return self._record_later(tool, result, store)
+        return self._record(tool, result, store)
+
+    async def _record_later(self, tool: str, result: Awaitable[Any], store: bool) -> Any:
+        return self._record(tool, await result, store)
+
+    def _record(self, tool: str, result: Any, store: bool) -> Any:
         if store:
             return self.store(tool, result)
         self.tool_result(tool, result)
@@ -363,12 +395,27 @@ class Flow:
             name = tool or fn.__name__
             signature = inspect.signature(fn)
 
-            @functools.wraps(fn)
-            def inner(*args: Any, **kwargs: Any) -> Any:
+            def guarded(*args: Any, **kwargs: Any) -> Any:
                 bound = signature.bind(*args, **kwargs)
-                return self.call(name, dict(bound.arguments), fn, store=store)
+                extra = next((p.name for p in signature.parameters.values() if p.kind is p.VAR_KEYWORD), "")
+                named = {k: v for k, v in bound.arguments.items() if k != extra}
+                more = bound.arguments.get(extra, {})  # the policy sees **kwargs under their own names
 
-            return inner
+                def run(**resolved: Any) -> Any:
+                    bound.arguments.update({k: resolved[k] for k in named})
+                    if more:
+                        bound.arguments[extra] = {k: resolved[k] for k in more}
+                    return fn(*bound.args, **bound.kwargs)
+
+                return self.call(name, {**named, **more}, run, store=store)
+
+            if inspect.iscoroutinefunction(fn):
+                @functools.wraps(fn)
+                async def later(*args: Any, **kwargs: Any) -> Any:
+                    return await guarded(*args, **kwargs)
+
+                return later
+            return functools.wraps(fn)(guarded)
 
         return wrap
 
@@ -381,6 +428,6 @@ class Flow:
         self._log({"event": event, **{k: v for k, v in fields.items() if v is not None}})
 
     def save_log(self, path: str | Path) -> None:
-        with Path(path).open("a", encoding="utf-8") as handle:
+        with Path(path).open("a", encoding="utf-8", errors="backslashreplace") as handle:
             for entry in self.log:
                 handle.write(json.dumps(entry, ensure_ascii=False) + "\n")

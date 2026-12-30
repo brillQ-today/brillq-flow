@@ -7,111 +7,259 @@ import hashlib
 import json
 import re
 import unicodedata
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
+from itertools import pairwise
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 from .labels import LEVELS, Label, level_index
 
-EMAIL = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}")
-URL = re.compile(r"(?:https?|ftp)://[^\s<>\"'`)\]}]+", re.I)
-DOMAIN = re.compile(r"(?<![@\w.\-])(?:[A-Za-z0-9](?:[A-Za-z0-9\-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,24}(?![\w\-])")
-IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){2,7}(?:[ ]?[A-Z0-9]{1,4})?\b")
-NUMBER = re.compile(r"(?<![\w.,])[-+]?\d[\d\s.,'\u00a0]*\d(?![\w])|(?<![\w.,])\d(?![\w])")
+# Addresses and hosts accept letters of any script: an address the patterns overlook would go unchecked.
+# Start conditions keep every pattern linear on long runs without a match (base64 blobs, long numbers).
+ADDRESS = re.compile(r"(?<![^\s<>()\[\]{},;:\"'`|=&?/\\@*])[^\s<>()\[\]{},;:\"'`|=&?/\\@*]+@"
+                     r"(?:\[[0-9A-Fa-f.:]+\]|[\w.\-]*[^\W_])")
+MAIL_DOMAIN = re.compile(r".+\.(?:[^\W\d_]{2,}|xn--[a-z0-9\-]+)", re.I | re.S)
+URL = re.compile(r"[a-z][a-z0-9+.\-]{0,20}://(?:[^\s<>\"'`()\[\]{}@/]*@)?(?:\[[0-9a-f:.%]*\])?[^\s<>\"'`)\]}]*", re.I)
+DOMAIN = re.compile(r"(?<![@\w.\-])(?:[^\W_](?:[\w\-]{0,61}[^\W_])?\.)+(?:xn--[a-z0-9\-]{1,59}|[^\W\d_]{2,24})(?![\w\-])",
+                    re.I)
+IPV4 = re.compile(r"(?<![\w.])(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}(?!\w|\.\d)")
+IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?:[ \-]?[A-Z0-9]{4}){2,7}(?:[ \-]?[A-Z0-9]{1,4})?\b", re.I)
+NUMBER = re.compile(r"(?<![\w.,])[-+]?(?:\d{1,3}([ .,'\u2019])\d{3}(?:\1\d{3})*(?!\d)|\d+)(?:[.,]\d+)?(?!\w)")
+DIGIT_RUN = re.compile(r"(?<![\w.,])\+?\d+(?:([ \-])\d+(?:\1\d+)*)?(?!\w)")
+DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 KEYLIKE = re.compile(r"(?<![A-Za-z0-9_\-])[A-Za-z0-9_\-]{16,}(?![A-Za-z0-9_\-])")
+BASE64 = re.compile(r"(?<![A-Za-z0-9+/.~_\-])[A-Za-z0-9+][A-Za-z0-9+/]{31,}={0,2}(?![A-Za-z0-9+/])")
 PATH = re.compile(r"(?:~|\.{1,2})?(?:/[\w.\-]+){2,}|[A-Za-z]:\\(?:[\w.\- ]+\\?)+")
-WORD = re.compile(r"\w+", re.UNICODE)
+WORD = re.compile(r"[^\W_]+", re.UNICODE)
+# Scripts written without spaces between words: compared by runs of characters instead of words.
+UNSPACED = re.compile("[\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff"
+                      "\uf900-\ufaff\U00020000-\U0003134f]+")
+INVISIBLE = re.compile("[\u00ad\u034f\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufe00-\ufe0f\ufeff"
+                       "\U000e0000-\U000e0fff]+")
+ESCAPE = re.compile(r"\\(?:u([0-9a-fA-F]{4})|([nrtbf])|([\"\\/]))")
+PERCENT = re.compile(r"%[0-9a-fA-F]{2}")
+DISPLAY_NAME = re.compile(r"(?:\"[^\"\n]*\"\s*|[^<>@,;\n\"]*)<(?=[^<>\s]+@[^<>\s]+>)")
+FIELD_NAME = re.compile(r"[A-Za-z_]\w*")
+QUOTING = re.compile(r"''|\"\"|\\(?=\w)|(?<=[\w.\-/:])[\"'](?=[\w.\-])")
 SHINGLE = 6
+UNSPACED_SHINGLE = 12
+SECRET_DIGITS = 11
 COMMON_HOSTS = {"localhost"}
+FILE_ENDINGS = {"bak", "cfg", "conf", "cpp", "css", "csv", "db", "docx", "env", "exe", "gz", "html", "ini", "ipynb",
+                "java", "jpeg", "jpg", "js", "json", "jsonl", "key", "lock", "log", "pdf", "pem", "png", "pptx",
+                "sql", "sqlite", "svg", "tar", "toml", "ts", "tsx", "txt", "xlsx", "xml", "yaml", "yml"}
+
+
+def clean(text: str) -> str:
+    """One spelling for compatibility characters (full width letters, ligatures), without invisible characters."""
+    return text if text.isascii() else INVISIBLE.sub("", unicodedata.normalize("NFKC", text))
 
 
 def normalize(text: str) -> str:
-    return " ".join(unicodedata.normalize("NFKC", text).casefold().split())
+    return " ".join(clean(text).casefold().split())
+
+
+def _unescape(match: re.Match[str]) -> str:
+    code, control, plain = match.groups()
+    return chr(int(code, 16)) if code else "\n" if control else str(plain)
+
+
+def views(text: str) -> list[str]:
+    """The text as it is and as it reads once JSON escapes and percent encoding are undone, since a tool
+    result is often JSON text and a link carries its data percent-encoded."""
+    out = [clean(text)]
+    decoders: tuple[tuple[re.Pattern[str], Callable[[str], str]], ...] = (
+        (ESCAPE, lambda t: ESCAPE.sub(_unescape, t)), (PERCENT, unquote))
+    for pattern, decode in decoders:
+        current = out[-1]
+        for _ in range(2):
+            if not pattern.search(current):
+                break
+            current = clean(decode(current))
+            out.append(current)
+    return out
+
+
+def _strings(value: Any) -> Iterator[str]:
+    """The strings, numbers and flags inside a JSON-like value. Dictionary keys count when they are more
+    than a field name, as in {"anna@company.example": "reader"}."""
+    if value is None:
+        return
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, bool):
+        yield str(value).lower()
+    elif isinstance(value, float) and value.is_integer() and abs(value) < 1e15:
+        yield str(int(value))
+    elif isinstance(value, (int, float)):
+        yield repr(value)
+    elif isinstance(value, dict):
+        for item in value.values():
+            yield from _strings(item)
+        for key in value:
+            if not (isinstance(key, str) and FIELD_NAME.fullmatch(key)):
+                yield from _strings(key)
+    elif isinstance(value, (list, tuple, set, frozenset)):
+        for item in value:
+            yield from _strings(item)
+    elif isinstance(value, (bytes, bytearray)):
+        yield value.decode("utf-8", "replace")
+    else:
+        try:
+            yield json.dumps(value, default=str, ensure_ascii=False)
+        except (TypeError, ValueError):
+            yield str(value)
 
 
 def to_text(value: Any) -> str:
     """Strings and numbers inside any JSON-like value, joined with newlines."""
-    if value is None:
-        return ""
-    if isinstance(value, str):
-        return value
-    if isinstance(value, bool):
-        return str(value).lower()
-    if isinstance(value, (int, float)):
-        return repr(value) if isinstance(value, float) else str(value)
-    if isinstance(value, dict):
-        return "\n".join(to_text(v) for v in value.values())
-    if isinstance(value, (list, tuple, set)):
-        return "\n".join(to_text(v) for v in value)
-    try:
-        return json.dumps(value, default=str)
-    except (TypeError, ValueError):
-        return str(value)
+    return value if isinstance(value, str) else "\n".join(_strings(value))
 
 
 def _number(raw: str) -> str | None:
     """A canonical form of a written number ("1 000,50", "1,000.50" and "1000.5" are the same)."""
-    text = raw.replace("\u00a0", " ").replace("'", "").replace(" ", "")
-    sign = ""
-    if text[:1] in "+-":
-        sign, text = ("-" if text[0] == "-" else ""), text[1:]
+    text = raw.replace("\u2019", "").replace("'", "").replace(" ", "")
+    sign = "-" if text.startswith("-") else ""
+    text = text.lstrip("+-")
     if "," in text and "." in text:
         decimal = "," if text.rfind(",") > text.rfind(".") else "."
         thousands = "." if decimal == "," else ","
         text = text.replace(thousands, "").replace(decimal, ".")
     elif "," in text:
         parts = text.split(",")
-        text = text.replace(",", "") if all(len(p) == 3 for p in parts[1:]) and len(parts) > 1 and len(parts[-1]) == 3 \
-            else text.replace(",", ".")
+        text = text.replace(",", "" if all(len(p) == 3 for p in parts[1:]) else ".")
     elif text.count(".") > 1:
         text = text.replace(".", "")
-    try:
-        value = float(text)
-    except ValueError:
-        return None
-    digits = len(re.sub(r"\D", "", raw))
-    if digits < 3 and value == int(value):
+    # Kept as text: an account number has more digits than a float holds, and its leading zeros count.
+    whole, _, fraction = text.partition(".")
+    fraction = fraction.rstrip("0")
+    if len(re.sub(r"\D", "", raw)) < 3 and not fraction:
         return None  # small whole numbers are everywhere and say nothing about origin
-    return sign + (str(int(value)) if value == int(value) else repr(value))
+    return sign + (f"{whole.lstrip('0') or '0'}.{fraction}" if fraction else whole)
+
+
+def _iban(raw: str) -> tuple[str, int] | None:
+    """The account number at the start of a match and its length in ``raw``. The match may run into the next
+    word ("... 2874 PLN"), so the longest prefix with a correct check number is preferred."""
+    ends = [i + 1 for i, c in enumerate(raw) if c not in " -" and (i + 1 == len(raw) or raw[i + 1] in " -")]
+    for end in reversed(ends):
+        account = re.sub(r"[ \-]", "", raw[:end]).upper()
+        if 15 <= len(account) <= 34 and int("".join(str(int(c, 36)) for c in account[4:] + account[:4])) % 97 == 1:
+            return account, end
+    if raw == raw.upper() and "-" not in raw:
+        return raw.replace(" ", ""), len(raw)
+    return None
+
+
+def _host(url: str) -> str:
+    """The host a link leads to, read the way browsers do (a backslash ends the host)."""
+    url = url.replace("\\", "/")
+    try:
+        host = urlsplit(url).hostname or ""
+    except ValueError:
+        host = re.split(r"[/?#]", url.partition("://")[2])[0].rpartition("@")[2]
+    return host.casefold().rstrip(".")
+
+
+def _url(raw: str) -> str:
+    """A link with scheme and host in lower case; the rest keeps its case, which can tell two links apart."""
+    raw = raw.rstrip(".,;:!?")
+    scheme, _, rest = raw.partition("://")
+    end = min((i for i in map(rest.find, "/?#\\") if i >= 0), default=len(rest))
+    return f"{scheme.lower()}://{rest[:end].lower()}{rest[end:].rstrip('/')}"
+
+
+def _random_looking(text: str) -> bool:
+    kinds = ["d" if c.isdigit() else "u" if c.isupper() else "l" if c.islower() else "" for c in text]
+    changes = sum(a != b and (a, b) != ("u", "l") for a, b in pairwise(kinds) if a and b)
+    return {"d", "u", "l"} <= set(kinds) and changes * 8 >= len(text)
+
+
+def _blank(text: str, spans: Iterable[tuple[int, int]]) -> str:
+    out, last = [], 0
+    for start, end in sorted(spans):
+        if end > last:
+            out += [text[last:max(start, last)], "\n" * (end - max(start, last))]
+            last = end
+    return "".join(out) + text[last:]
+
+
+def _scan(text: str) -> Iterator[tuple[str, int, int]]:
+    """Distinctive pieces of a text with their positions."""
+    for match in ADDRESS.finditer(text):
+        address = match.group().casefold()
+        known = MAIL_DOMAIN.fullmatch(address.rpartition("@")[2])
+        yield ("email:" if known else "handle:") + address, *match.span()
+    for match in URL.finditer(text):
+        yield "url:" + _url(match.group()), *match.span()
+        host = _host(match.group().rstrip(".,;:!?"))
+        if host and host not in COMMON_HOSTS:
+            yield "host:" + host, *match.span()
+    for pattern in (DOMAIN, IPV4):
+        for match in pattern.finditer(text):
+            yield "host:" + match.group().casefold(), *match.span()
+    taken = [match.span() for match in IPV4.finditer(text)]
+    for match in IBAN.finditer(text):
+        found = _iban(match.group())
+        if found:
+            span = (match.start(), match.start() + found[1])
+            taken.append(span)
+            yield "account:" + found[0], *span
+    text = _blank(text, taken)
+    for match in NUMBER.finditer(text):
+        value = _number(match.group())
+        if value is not None:
+            yield "number:" + value, *match.span()
+    for match in DIGIT_RUN.finditer(text):
+        digits = re.sub(r"\D", "", match.group())
+        if len(digits) >= 8 and not DATE.fullmatch(match.group()):
+            yield "number:" + digits, *match.span()
+    for match in KEYLIKE.finditer(text):
+        if re.search(r"\d", match.group()) and re.search(r"[A-Za-z]", match.group()):
+            yield "key:" + match.group(), *match.span()
+    for match in BASE64.finditer(text):
+        if re.search(r"[+/]", match.group()) and _random_looking(match.group()):
+            yield "key:" + match.group(), *match.span()
+    for match in PATH.finditer(text):
+        yield "path:" + match.group().casefold(), *match.span()
 
 
 def tokens(text: str) -> set[str]:
     """Distinctive pieces of a text, each prefixed with its kind."""
-    out: set[str] = set()
-    for match in EMAIL.findall(text):
-        out.add("email:" + match.casefold())
-    for match in URL.findall(text):
-        url = match.rstrip(".,;:!?")
-        out.add("url:" + url.casefold())
-        host = (urlsplit(url).hostname or "").casefold()
-        if host and host not in COMMON_HOSTS:
-            out.add("host:" + host)
-    for match in DOMAIN.findall(text):
-        if "." in match and not match.replace(".", "").isdigit():
-            out.add("host:" + match.casefold())
-    accounts = {match.replace(" ", "") for match in IBAN.findall(text)}
-    out.update("account:" + a for a in accounts)
-    for match in NUMBER.findall(text):
-        value = _number(match)
-        if value is not None:
-            out.add("number:" + value)
-    for match in KEYLIKE.findall(text):
-        if re.search(r"\d", match) and re.search(r"[A-Za-z]", match) and match not in accounts:
-            out.add("key:" + match)
-    for match in PATH.findall(text):
-        out.add("path:" + match.casefold())
-    return out
+    return {piece for view in views(text) for piece, _, _ in _scan(view)}
 
 
-def _stable(words: list[str]) -> int:
-    return int.from_bytes(hashlib.blake2b(" ".join(words).encode("utf-8"), digest_size=8).digest(), "big")
+def _stable(text: str) -> int:
+    return int.from_bytes(hashlib.blake2b(text.encode("utf-8", "surrogatepass"), digest_size=8).digest(), "big")
 
 
 def shingles(text: str) -> set[int]:
-    """Hashes of every run of six words."""
-    words = WORD.findall(normalize(text))
-    return {_stable(words[i:i + SHINGLE]) for i in range(len(words) - SHINGLE + 1)}
+    """Hashes of every run of six words, and of every run of twelve characters in scripts without spaces."""
+    out: set[int] = set()
+    for view in views(text):
+        plain = normalize(view)
+        words = WORD.findall(plain)
+        out.update(_stable(" ".join(words[i:i + SHINGLE])) for i in range(len(words) - SHINGLE + 1))
+        dense = "".join(UNSPACED.findall(plain))
+        out.update(_stable(dense[i:i + UNSPACED_SHINGLE]) for i in range(len(dense) - UNSPACED_SHINGLE + 1))
+    return out
+
+
+def _compact(text: str) -> str:
+    return re.sub(r"[\W_]+", "", text.casefold())
+
+
+def _contains(text: str, value: str) -> bool:
+    """Whether ``text`` holds ``value`` as a whole, not as part of a longer word, address or number."""
+    at = text.find(value)
+    while at >= 0:
+        before, after = text[max(0, at - 2):at], text[at + len(value):at + len(value) + 2]
+        if not (re.search(r"[\w@.+\-]$|\d,$", before) and re.match(r"\w", value)) \
+                and not (re.match(r"\w|[@.+\-]\w|,\d", after) and re.search(r"\w$", value)):
+            return True
+        at = text.find(value, at + 1)
+    return False
 
 
 @dataclass
@@ -123,11 +271,20 @@ class Observation:
     in_context: bool = True
     tokens: set[str] = field(default_factory=set)
     shingles: set[int] = field(default_factory=set)
+    folded: set[str] = field(default_factory=set)  # tokens in one case, to recognise a copy in another case
+    secrets: dict[str, str] = field(default_factory=dict)  # keys without separators -> token
+    endorsement: bool = False  # a person vouched for the value; says nothing about how far it may travel
 
     @classmethod
-    def make(cls, oid: int, source: str, label: Label, content: Any, in_context: bool = True) -> Observation:
+    def make(cls, oid: int, source: str, label: Label, content: Any, in_context: bool = True,
+             endorsement: bool = False) -> Observation:
         raw = to_text(content)
-        return cls(oid, source, label, normalize(raw), in_context, tokens(raw), shingles(raw))
+        found = tokens(raw)
+        secrets = {_compact(piece.partition(":")[2]): piece for piece in found
+                   if piece.startswith(("key:", "account:", "number:")) and carries_secrets(piece)}
+        text = "\n".join(normalize(view) for view in views(raw))
+        return cls(oid, source, label, text, in_context, found, shingles(raw), {t.casefold() for t in found},
+                   {k: v for k, v in secrets.items() if len(k) >= SECRET_DIGITS}, endorsement)
 
 
 @dataclass
@@ -144,7 +301,6 @@ class Provenance:
     def label(self, context: Label, declassified: dict[str, str] | None = None, data_mode: str = "provenance") -> Label:
         """The label of the value: untrusted if a piece came only from untrusted data, or if pieces were made
         up while the context was untrusted; the highest level of what it copied."""
-        declassified = declassified or {}
         untrusted_sources = set().union(*self.untrusted.values()) if self.untrusted else set()
         if self.whole_trusted:
             trusted = True
@@ -154,72 +310,167 @@ class Provenance:
             trusted = context.trusted or (not self.generated and self.pieces > 0)
         if not trusted and not untrusted_sources:
             untrusted_sources = set(context.sources)
-        level = 0
-        for observation, piece in self.matched:
-            if not carries_secrets(piece):
-                continue
-            cap = declassified.get(piece)
-            value = level_index(observation.label.level)
-            if cap is not None:
-                value = min(value, level_index(cap))
-            level = max(level, value)
+        level = max((found for _, _, found in self.levels(declassified)), default=0)
         if data_mode == "context":
             level = max(level, level_index(context.level))
         return Label(trusted, LEVELS[level], frozenset(untrusted_sources if not trusted else ()))
 
+    def levels(self, declassified: dict[str, str] | None = None) -> list[tuple[Observation, str, int]]:
+        """The matched pieces that pass on content, with the level each of them has.
+
+        What the user wrote, or what was read at a lower level first, is not made confidential by a later
+        confidential text that repeats it. The reverse does not hold: a tool that echoes confidential data
+        does not lower it."""
+        known: dict[str, int] = {}
+        for observation, piece in sorted(self.matched, key=lambda pair: pair[0].id):
+            level = level_index(observation.label.level)
+            if observation.endorsement:
+                continue
+            piece = piece.casefold()
+            if piece not in known or (observation.source == "user" and observation.label.trusted):
+                known[piece] = min(level, known.get(piece, level))
+        out = []
+        for observation, piece in self.matched:
+            if observation.endorsement or not carries_secrets(piece):
+                continue
+            level = min(level_index(observation.label.level), known[piece.casefold()])
+            cap = (declassified or {}).get(piece)
+            out.append((observation, piece, level if cap is None else min(level, level_index(cap))))
+        return out
+
 
 def carries_secrets(piece: str) -> bool:
     """Whether a matched piece passes on content, not only a pointer: keys, account numbers, addresses,
-    links, phrases and longer whole values do; paths, hosts and numbers alone do not."""
+    links, phrases, long numbers (cards, phones) and longer whole values do; paths, hosts and short numbers
+    alone do not."""
     kind, _, text = piece.partition(":")
     if kind == "whole":
         return len(text) >= 24
+    if kind == "number":
+        return "." not in text and len(text.lstrip("-")) >= SECRET_DIGITS
     return kind in ("key", "account", "email", "url", "phrase")
 
 
-def trace(value: Any, observations: Iterable[Observation]) -> Provenance:
-    raw = to_text(value)
-    pieces = tokens(raw)
-    phrase = {f"phrase:{h}" for h in shingles(raw)}
-    observations = list(observations)
-    result = Provenance(pieces=len(pieces) + len(phrase))
+def _copied(raw: str, observations: list[Observation]) -> list[tuple[Observation, str]]:
+    """Everything in a value that also stands in something observed."""
+    out: list[tuple[Observation, str]] = []
     whole = normalize(raw)
     if 4 <= len(whole) <= 300:
-        for observation in observations:
-            if whole in observation.text:
-                result.matched.append((observation, "whole:" + whole))
-                if observation.label.trusted:
-                    result.whole_trusted = True
-    for piece in sorted(pieces | phrase):
-        if piece.startswith("phrase:"):
-            key = int(piece[7:])
-            hits = [o for o in observations if key in o.shingles]
-        else:
-            hits = [o for o in observations if piece in o.tokens]
-        if not hits:
-            result.generated.add(piece)
-            continue
-        result.matched += [(o, piece) for o in hits]
-        if any(o.label.trusted for o in hits):
+        out += [(o, "whole:" + whole) for o in observations if whole in o.text]
+    pieces = tokens(raw)
+    for piece in sorted(pieces):
+        folded = piece.casefold()
+        out += [(o, piece) for o in observations if folded in o.folded]
+    for key in sorted(shingles(raw)):
+        out += [(o, f"phrase:{key}") for o in observations if key in o.shingles]
+    # A key broken up by spaces, dashes or line breaks, or glued to other text, is still that key.
+    seen = {(o.id, piece.casefold()) for o, piece in out}
+    dense = {_compact(view) for view in views(raw)}
+    for observation in observations:
+        out += [(observation, piece) for secret, piece in observation.secrets.items()
+                if (observation.id, piece.casefold()) not in seen and any(secret in d for d in dense)]
+    return out
+
+
+def _rest(text: str, spans: Iterable[tuple[int, int]]) -> list[str]:
+    """What a value says besides its pieces, without the display name of an address (Anna <anna@...>)."""
+    names = [m.span() for m in DISPLAY_NAME.finditer(text)] if "<" in text and len(text) <= 2000 else []
+    parts = (normalize(part) for part in _blank(text, [*spans, *names]).split("\n"))
+    return [part for part in (re.sub(r"^\W+|\W+$", "", p) for p in parts) if part not in ("", "mailto")]
+
+
+def _origin(raw: str, observations: list[Observation], result: Provenance) -> bool:
+    """Sort the pieces of one string by where they came from. True if a trusted text holds all of it."""
+    trusted = [o for o in observations if o.label.trusted]
+    whole = normalize(raw)
+    pieces = tokens(raw)
+    spans: list[tuple[int, int]] = []
+    runs: dict[str, set[str]] = {}
+    for piece, start, end in _scan(clean(raw)):
+        spans.append((start, end))
+        if piece.startswith("number:"):
+            parts = re.findall(r"\d+", clean(raw)[start:end])
+            if len(parts) > 1 and "".join(parts) == piece[7:]:
+                runs[piece] = {f"number:{part}" for part in parts}
+    rest = _rest(clean(raw), spans)
+    phrases = shingles(raw) if rest else set()  # else the pieces say it all, however they are spaced
+    result.pieces += len(pieces) + len(phrases)
+    for run, chunks in runs.items():  # "1234 5678 9012" is one number or three: what was observed decides
+        if any(run in o.tokens for o in observations):
+            pieces -= chunks
+        elif all(any(chunk in o.tokens for o in observations) for chunk in chunks):
+            pieces.discard(run)
+    held = 4 <= len(whole) <= 300 and any(_contains(o.text, whole) for o in trusted) and all(
+        any(piece in o.tokens for o in trusted) for piece in pieces if not piece.startswith("path:"))
+    if held:
+        result.trusted.add("whole:" + whole)
+        return True
+    for piece in sorted(pieces):
+        exact = [o for o in observations if piece in o.tokens]
+        similar = exact or [o for o in observations if piece.casefold() in o.folded]
+        if any(o.label.trusted for o in exact):
             result.trusted.add(piece)
+        elif similar and not any(o.label.trusted for o in similar):
+            result.untrusted[piece] = {o.source for o in similar}
         else:
-            result.untrusted[piece] = {o.source for o in hits}
-    if not pieces and not phrase and not result.matched and whole:
-        result.generated.add("text:" + whole[:40])
+            result.generated.add(piece)
+    for key in sorted(phrases):
+        hits = [o for o in observations if key in o.shingles]
+        if any(o.label.trusted for o in hits):
+            result.trusted.add(f"phrase:{key}")
+        elif hits:
+            result.untrusted[f"phrase:{key}"] = {o.source for o in hits}
+        else:
+            result.generated.add(f"phrase:{key}")
+    if not pieces and not phrases:
+        sources = {o.source for o in observations if not o.label.trusted and _contains(o.text, whole)} \
+            if 4 <= len(whole) <= 300 else set()
+        if sources and not any(whole in o.text for o in trusted):
+            result.untrusted["whole:" + whole] = sources
+        else:
+            result.generated.add("text:" + whole[:40])
+    elif not result.untrusted and not result.generated:
+        for part in rest:
+            if not any(_contains(o.text, part) for o in trusted):
+                result.generated.add("text:" + part[:40])
+                break
+    return False
+
+
+def trace(value: Any, observations: Iterable[Observation]) -> Provenance:
+    """Match a value against everything observed. Every string in a list or object has to be trusted for
+    the value to be; an empty value holds nothing that could be untrusted."""
+    observations = list(observations)
+    result = Provenance(matched=_copied(to_text(value), observations))
+    parts = [part for part in _strings(value) if normalize(part)]
+    result.whole_trusted = all([_origin(part, observations, result) for part in parts])
     return result
 
 
 def recipients(value: Any) -> list[str]:
-    """Email addresses and hosts in a value, for audience checks."""
-    raw = to_text(value)
-    found = [m.casefold() for m in EMAIL.findall(raw)]
-    for match in URL.findall(raw):
-        host = (urlsplit(match.rstrip(".,;:!?")).hostname or "").casefold()
-        if host:
-            found.append(host)
-    if not found:
-        found += [m.casefold() for m in DOMAIN.findall(raw) if not m.replace(".", "").isdigit()]
-    return found
+    """Email addresses and hosts in a value, for audience checks. A part of a list in which no address is
+    recognised stands for itself, so that it cannot pass unnoticed next to a trusted one."""
+    out: list[str] = []
+    parts = [clean(part) for part in _strings(value) if normalize(part)]
+    for part in parts:
+        found: list[str] = []
+        for text in dict.fromkeys((part, QUOTING.sub("", part))):  # a shell joins 'a.example'.b.example
+            spans = []
+            for match in URL.finditer(text):
+                spans.append(match.span())
+                found.append(_host(match.group().rstrip(".,;:!?")) or match.group())
+            text = _blank(text, spans)
+            spans = [match.span() for match in ADDRESS.finditer(text)]
+            found += [match.group().casefold() for match in ADDRESS.finditer(text)]
+            text = _blank(text, spans)
+            for match in [*DOMAIN.finditer(text), *IPV4.finditer(text)]:
+                host = match.group().casefold()
+                if not (" " in part and host.rpartition(".")[2] in FILE_ENDINGS):
+                    found.append(host)
+        if not found and (len(parts) > 1 or not re.search(r"\s", part.strip())):
+            found.append(normalize(part)[:80])
+        out += found
+    return list(dict.fromkeys(out))
 
 
 def describe(piece: str) -> str:

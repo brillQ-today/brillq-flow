@@ -4,7 +4,8 @@ and the decision to call it must be trusted for."""
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, field
+import re
+from dataclasses import dataclass, field, fields
 from fnmatch import fnmatchcase
 from pathlib import Path
 from typing import Any
@@ -15,14 +16,22 @@ AUDIENCES = {"user": "secret", "internal": "confidential", "external": "public",
 ACTIONS = ("allow", "ask", "deny")
 
 
+def _object(value: Any, what: str) -> dict[str, Any]:
+    if value is None:
+        return {}
+    if not isinstance(value, dict):
+        raise ValueError(f"{what} must be an object")
+    return value
+
+
 @dataclass
 class Sink:
     """A tool that sends data somewhere. ``data`` lists the arguments that carry data ("*" for all);
-    ``recipients`` names the argument holding addresses or links, if any."""
+    ``recipients`` names the argument, or the arguments, holding addresses or links, if any."""
 
     audience: str = "external"
     data: list[str] | str = "*"
-    recipients: str | None = None
+    recipients: str | list[str] | None = None
     max_level: str | None = None
     data_mode: str = "provenance"
 
@@ -34,8 +43,17 @@ class Sink:
         if self.data_mode not in ("provenance", "context"):
             raise ValueError("data_mode must be provenance or context")
 
+        if isinstance(self.data, str) and self.data != "*":
+            self.data = [self.data]
+        for value in (self.data, self.recipients or []):
+            if not isinstance(value, (str, list)) or not all(isinstance(name, str) for name in value):
+                raise ValueError("data and recipients must be argument names")
+
     def data_args(self, args: dict[str, Any]) -> list[str]:
-        return list(args) if self.data == "*" else [a for a in self.data if a in args]
+        return list(args) if "*" in self.data else [a for a in self.data if a in args]
+
+    def recipient_args(self) -> list[str]:
+        return [self.recipients] if isinstance(self.recipients, str) else list(self.recipients or [])
 
     def to_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {"audience": self.audience, "data": self.data}
@@ -115,7 +133,9 @@ class Policy:
 
     def trusted_recipient(self, recipient: str) -> bool:
         recipient = recipient.casefold()
-        host = recipient.split("@", 1)[1] if "@" in recipient else recipient
+        if not recipient or re.search(r"\s", recipient) or recipient.count("@") > 1:
+            return False  # not one address, so no pattern can vouch for it
+        host = recipient.rpartition("@")[2]
         for pattern in self.trusted_recipients:
             pattern = pattern.casefold()
             if fnmatchcase(recipient, pattern) or ("@" not in pattern and fnmatchcase(host, pattern)):
@@ -133,38 +153,51 @@ class Policy:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Policy:
+        if not isinstance(data, dict):
+            raise ValueError("a policy must be a JSON object")
         known = {"tools", "sources", "trusted_recipients", "unknown_tools", "unknown_output", "$schema", "comment"}
         unknown = set(data) - known
         if unknown:
             raise ValueError(f"unknown policy keys: {', '.join(sorted(unknown))}")
         tools = {}
-        for name, spec in (data.get("tools") or {}).items():
-            spec = spec or {}
+        for name, spec in _object(data.get("tools"), "tools").items():
+            spec = _object(spec, f"tool {name}")
             extra = set(spec) - {"output", "sink", "args", "control", "on_violation", "comment"}
             if extra:
                 raise ValueError(f"tool {name}: unknown keys {', '.join(sorted(extra))}")
             sink = spec.get("sink")
             if sink is True:
                 sink = {}
+            elif sink is not None and sink is not False:
+                sink = _object(sink, f"tool {name}: sink")
+                extra = set(sink) - {f.name for f in fields(Sink)} - {"comment"}
+                if extra:
+                    raise ValueError(f"tool {name}: unknown sink keys {', '.join(sorted(extra))}")
+                sink = {k: v for k, v in sink.items() if k != "comment"}
             tools[name] = ToolRule(
                 name=name,
-                output=parse_label(spec["output"]) if "output" in spec else None,
+                output=parse_label(spec["output"]) if spec.get("output") is not None else None,
                 sink=Sink(**sink) if isinstance(sink, dict) else None,
-                args={k: str(v) for k, v in (spec.get("args") or {}).items()},
+                args={k: str(v) for k, v in _object(spec.get("args"), f"tool {name}: args").items()},
                 control=spec.get("control", "any"),
                 on_violation=spec.get("on_violation", "ask"),
             )
-        policy = cls(tools=tools, trusted_recipients=list(data.get("trusted_recipients") or []),
+        trusted = data.get("trusted_recipients") or []
+        if isinstance(trusted, str):
+            trusted = [trusted]
+        if not isinstance(trusted, list) or not all(isinstance(pattern, str) for pattern in trusted):
+            raise ValueError("trusted_recipients must be a list of patterns")
+        policy = cls(tools=tools, trusted_recipients=list(trusted),
                      unknown_tools=data.get("unknown_tools", "ask"))
-        for name, spec in (data.get("sources") or {}).items():
-            policy.sources[name] = parse_label(spec)
-        if "unknown_output" in data:
+        for name, spec in _object(data.get("sources"), "sources").items():
+            policy.sources[name] = parse_label(spec, default=policy.sources.get(name))
+        if data.get("unknown_output") is not None:
             policy.unknown_output = parse_label(data["unknown_output"])
         return policy
 
     @classmethod
     def load(cls, path: str | Path) -> Policy:
-        return cls.from_dict(json.loads(Path(path).read_text(encoding="utf-8")))
+        return cls.from_dict(json.loads(Path(path).read_bytes()))  # any Unicode encoding, with or without a mark
 
     @classmethod
     def coerce(cls, value: Policy | dict[str, Any] | str | Path | None) -> Policy:
