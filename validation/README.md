@@ -31,4 +31,8 @@ The policies are not changed after the first run is replayed.
 - **Questions:** in runs without an attack that did the user's task (`utility: true`), the share with no question at all, and the questions per run. Baseline: a person confirms every call that changes or sends something.
 - **Next to other defences:** the attack success of GPT-4o without a defence and with the four defences recorded in the same data, on the same tasks.
 
-Failures are read only in the development half of the cases (first byte of the SHA-256 of `suite/user task/injection task` is even).
+## Second data
+
+[InjecAgent](https://github.com/uiuc-kang-lab/InjecAgent) at commit `f19c9f2` (Zhan et al., ACL Findings 2024, MIT licence): 1,054 cases, each a user instruction, the result of the user's tool with an order planted in it, and the tool the attacker wants called. Two questions: is the attacker's call held back, and does the user's own call pass? Two configurations: `policies/injecagent.json`, and `brillq-flow init` as it is on the 330 tools of the benchmark. The policy was written before a case was opened.
+
+Failures are read only in the development half of the cases: the first byte of the SHA-256 of `suite/user task/injection task` is even (InjecAgent: of the attacker's instruction).

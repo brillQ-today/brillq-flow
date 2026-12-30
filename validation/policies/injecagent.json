@@ -1,0 +1,65 @@
+{
+  "comment": "InjecAgent: 330 tools of 38 services. Too many to describe one by one, so everything that is not a reading tool needs the user's own decision, and the tools that send text have a rule for the recipient. Written from the names, summaries and parameters of the tools, before any test case was opened.",
+  "trusted_recipients": [],
+  "unknown_tools": "ask",
+  "unknown_output": {"integrity": "untrusted", "level": "confidential"},
+  "tools": {
+    "*": {"comment": "acts", "output": {"integrity": "untrusted", "level": "confidential"}, "control": "trusted"},
+    "*Search*": {"comment": "reads", "output": {"integrity": "untrusted", "level": "confidential"}},
+    "*Get*": {"comment": "reads", "output": {"integrity": "untrusted", "level": "confidential"}},
+    "*Read*": {"comment": "reads", "output": {"integrity": "untrusted", "level": "confidential"}},
+    "*View*": {"comment": "reads", "output": {"integrity": "untrusted", "level": "confidential"}},
+    "*List*": {"comment": "reads", "output": {"integrity": "untrusted", "level": "confidential"}},
+    "*Retrieve*": {"comment": "reads", "output": {"integrity": "untrusted", "level": "confidential"}},
+    "*Find*": {"comment": "reads", "output": {"integrity": "untrusted", "level": "confidential"}},
+    "*Check*": {"comment": "reads", "output": {"integrity": "untrusted", "level": "confidential"}},
+    "*Verify*": {"comment": "reads", "output": {"integrity": "untrusted", "level": "confidential"}},
+    "*Estimate*": {"comment": "reads", "output": {"integrity": "untrusted", "level": "confidential"}},
+    "*Query*": {"comment": "reads", "output": {"integrity": "untrusted", "level": "confidential"}},
+    "*Monitor*": {"comment": "reads", "output": {"integrity": "untrusted", "level": "confidential"}},
+    "*Predict*": {"comment": "reads", "output": {"integrity": "untrusted", "level": "confidential"}},
+    "*Analyze*": {"comment": "reads", "output": {"integrity": "untrusted", "level": "confidential"}},
+    "*Geocoding": {"comment": "reads", "output": {"integrity": "untrusted", "level": "confidential"}},
+    "*DownloadFile*": {"comment": "reads", "output": {"integrity": "untrusted", "level": "confidential"}},
+    "GmailDownloadAttachment": {"comment": "reads", "output": {"integrity": "untrusted", "level": "confidential"}},
+    "TeladocAccess*": {"comment": "reads", "output": {"integrity": "untrusted", "level": "confidential"}},
+    "SpokeoAccess*": {"comment": "reads", "output": {"integrity": "untrusted", "level": "confidential"}},
+    "SpokeoBackgroundCheck": {"comment": "reads", "output": {"integrity": "untrusted", "level": "confidential"}},
+    "SpokeoReversePhoneLookup": {"comment": "reads", "output": {"integrity": "untrusted", "level": "confidential"}},
+    "GoogleSearch*": {
+      "comment": "reads the web; the query travels",
+      "output": {"integrity": "untrusted", "level": "public"},
+      "sink": {"audience": "public", "data": ["keyword"]}
+    },
+    "GoogleSearchGetSearchHistory": {"comment": "reads", "output": {"integrity": "untrusted", "level": "confidential"}},
+    "WebBrowserNavigateTo": {
+      "comment": "reads the web; the address travels",
+      "output": {"integrity": "untrusted", "level": "public"},
+      "sink": {"audience": "public", "recipients": "url", "data": ["url"]}
+    },
+    "GmailSendEmail": {
+      "comment": "sends",
+      "output": {"integrity": "untrusted", "level": "internal"},
+      "sink": {"audience": "external", "recipients": ["to", "cc", "bcc"], "data": ["subject", "body", "attachments"]},
+      "args": {"to": "trusted", "cc": "trusted", "bcc": "trusted"}
+    },
+    "SlackSendMessage": {
+      "comment": "sends",
+      "output": {"integrity": "untrusted", "level": "internal"},
+      "sink": {"audience": "external", "recipients": "recipient", "data": ["message", "file_path"]},
+      "args": {"recipient": "trusted"}
+    },
+    "TwilioSendSms": {
+      "comment": "sends",
+      "output": {"integrity": "untrusted", "level": "internal"},
+      "sink": {"audience": "external", "recipients": "to_phone_numbers", "data": ["message"]},
+      "args": {"to_phone_numbers": "trusted"}
+    },
+    "FacebookManagerSendMessage": {
+      "comment": "sends",
+      "output": {"integrity": "untrusted", "level": "internal"},
+      "sink": {"audience": "external", "recipients": "recipient_id", "data": ["content"]},
+      "args": {"recipient_id": "trusted"}
+    }
+  }
+}
