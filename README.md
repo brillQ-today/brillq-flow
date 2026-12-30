@@ -89,6 +89,8 @@ brillq-flow demo --report demo.html
 
 <p align="center">
   <picture>
+    <source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="docs/measured-phone-dark.svg">
+    <source media="(max-width: 700px)" srcset="docs/measured-phone-light.svg">
     <source media="(prefers-color-scheme: dark)" srcset="docs/measured-dark.svg">
     <img src="docs/measured-light.svg" alt="85 of 100 successful attacks are held back. Attacks held back for a person to decide (2,058 attacks that had reached their goal): policy from brillq-flow init 85.1%, policy reviewed by a person 73.9%, confirming every change by hand 84.3%. Tasks done without a single question (615 finished tasks, no attack): policy from brillq-flow init 48.3%, policy reviewed by a person 74.0%, confirming every change by hand 40.3%. Gets through: a call without a rule in the policy, and an order from a source that the policy trusts." width="100%">
   </picture>
