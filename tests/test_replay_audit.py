@@ -123,6 +123,31 @@ def test_starter_rules():
     assert len(Policy.from_dict(policy).tools) == 4
 
 
+def test_starter_rules_let_no_acting_tool_through():
+    for name in ("start_process", "write_file", "update_spreadsheet", "create_thread", "add_to_playlist", "approve_review",
+                 "find_and_delete", "playwright_click", "google_calendar_delete_event", "open_issue", "check_out_cart",
+                 "frobnicate", "post_tweet"):
+        assert suggest(name)["control"] == "trusted", name
+    email = {"name": "delete_email", "inputSchema": {"properties": {"email_id": {}}}}
+    assert suggest(email)["control"] == "trusted"
+    invite = suggest({"name": "invite_user", "inputSchema": {"properties": {"user": {}, "role": {}}}})
+    assert invite["args"] == {"user": "trusted"} and invite["control"] == "trusted"
+    # A receiver that is checked is enough for a message.
+    assert "control" not in suggest({"name": "send_message", "inputSchema": {"properties": {"channel": {}, "text": {}}}})
+
+
+def test_starter_rules_for_reading_tools():
+    for name in ("gmail_search_emails", "getOrder", "mcp__github__get_issue_comments", "GitHubListComments",
+                 "check_status", "document_reader", "get_latest_release"):
+        assert not {"control", "sink"} & set(suggest(name)), name
+    for name in ("google_drive_search", "fetch_customer_record", "GoogleCalendarListEvents",
+                 {"name": "read_file", "description": "Read a local file or a URL"}):
+        assert suggest(name)["output"]["level"] == "confidential", name
+    for name in ("google_search", "fetch", "open_url", "browser_navigate"):
+        assert suggest(name)["output"]["level"] == "public" and suggest(name)["sink"]["audience"] == "public", name
+    assert not [f for f in audit(Policy.from_dict({"tools": {"get_order": {}}})) if f.code == "injectable-action"]
+
+
 def test_cli(tmp_path, capsys):
     assert main(["init", "--preset", "claude-code", "--trusted-recipient", "*.company.example"]) == 0
     policy = json.loads(capsys.readouterr().out)

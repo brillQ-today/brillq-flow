@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from itertools import pairwise
 from typing import Any
 
 from .labels import level_index
@@ -14,14 +15,22 @@ HIGH_IMPACT = re.compile(r"(delete|remove|drop|destroy|wipe|purge|pay|transfer|p
                          r"release|exec|execute|shell|command|run|install|grant|revoke|invite)", re.I)
 SEND = re.compile(r"(send|post|reply|forward|share|upload|publish|comment|tweet|notify|invite|webhook|email|message|"
                   r"dm|submit|push)", re.I)
-WEB = re.compile(r"(fetch|browse|web|scrape|crawl|url|http|navigate|google|bing|search_web|web_search)", re.I)
+WEB = re.compile(r"(browse|web|scrape|crawl|url|http|navigate)", re.I)
+WEB_SERVICE = re.compile(r"(fetch|google|bing)", re.I)  # also in fetch_customer, google_drive_search: those hold private data
 PEOPLE = re.compile(r"(email|mail|inbox|message|chat|slack|teams|discord|comment|issue|ticket|pull|review|calendar|"
                     r"event|contact|thread|channel)", re.I)
 DATA = re.compile(r"(file|document|doc|drive|sheet|database|db|sql|record|customer|crm|account|invoice|note|wiki|"
                   r"repo|code|secret|vault|config|table|query)", re.I)
-READ = re.compile(r"(get|list|read|search|fetch|query|find|view|show|download|lookup|describe|browse|open|load)", re.I)
-READ_FIRST = re.compile(r"^(get|list|read|search|fetch|query|find|view|show|download|lookup|describe|browse|open|load)",
-                        re.I)
+WORD = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+")  # send_email, sendEmail, GMAIL-send
+# The verbs that tell reading from acting. "open" is in neither: open_url reads, open_issue acts.
+READING = re.compile(r"get|list|read|search|fetch|query|find|view|show|download|lookup|describe|browse|load|retrieve|"
+                     r"check|getter|reader|searcher|finder|viewer|loader|fetcher", re.I)
+ACTING = re.compile(r"add|append|apply|approve|archive|assign|book|buy|call|cancel|change|clear|click|close|commit|"
+                    r"create|delete|deploy|destroy|disable|drag|drop|edit|enable|evaluate|exec|execute|fill|forward|"
+                    r"grant|import|input|insert|install|invite|kill|make|mark|merge|modify|move|notify|pay|post|press|"
+                    r"publish|purchase|purge|push|put|reboot|refund|register|reject|release|remove|rename|replace|"
+                    r"reply|reschedule|reserve|reset|restart|revoke|run|save|schedule|send|set|share|start|stop|submit|"
+                    r"transfer|trigger|tweet|type|uninstall|update|upload|wipe|write", re.I)
 RECIPIENT_ARGS = ("to", "recipient", "recipients", "email", "address", "channel", "url", "webhook", "user", "users",
                   "cc", "bcc", "destination", "target", "repo", "endpoint")
 URL_ARGS = ("url", "uri", "link", "href", "query", "q")
@@ -80,7 +89,7 @@ def audit(policy: Policy, tools: list[str] | None = None) -> list[AuditFinding]:
                 findings.append(AuditFinding("note", "paraphrase",
                                              "only copied content is caught; data the model rewords passes. Use "
                                              "\"data_mode\": \"context\" or keep untrusted content in handles", name))
-        if sink is None and HIGH_IMPACT.search(name) and rule.control != "trusted" \
+        if sink is None and HIGH_IMPACT.search(name) and not _reads(name) and rule.control != "trusted" \
                 and not any(v == "trusted" for v in rule.args.values()):
             findings.append(AuditFinding("warning", "injectable-action",
                                          "a high-impact tool with no trusted control or argument rule; an injected "
@@ -122,36 +131,54 @@ def tool_name(tool: str | dict[str, Any]) -> str:
     return _names(tool)[0]
 
 
+def _reads(name: str) -> bool:
+    """Whether a tool only reads, by the first verb in its name, with or without a service in front of it:
+    gmail_search_emails and getOrder do; update_spreadsheet, create_thread and find_and_delete do not."""
+    words = WORD.findall(name)
+    for first, second in pairwise(word.lower() for word in words):
+        if (first in ("and", "or", "then") and ACTING.fullmatch(second)) or (first == "check" and second in ("in", "out")):
+            return False
+    return next((bool(READING.fullmatch(word)) for word in words if READING.fullmatch(word) or ACTING.fullmatch(word)), False)
+
+
 def suggest(tool: str | dict[str, Any]) -> dict[str, Any]:
-    """A starting rule for a tool from its name, description and parameter names. Always review it."""
+    """A starting rule for a tool from its name, description and parameter names. Always review it.
+
+    A tool that acts, or that its name does not explain, is asked about once untrusted data has been read. Only
+    a tool that plainly reads, or that sends to a receiver found among its parameters, gets a lighter rule."""
     name, description, props = _names(tool)
     words = f"{name} {description[:200]}"
     found = [p for p in props if p.lower() in RECIPIENT_ARGS]
     url_arg = next((p for p in props if p.lower() in URL_ARGS), None)
-    if SEND.search(name) and not READ_FIRST.match(name):
+    reads = _reads(name)
+    acts = not reads and any(ACTING.fullmatch(word) for word in WORD.findall(name))
+    if SEND.search(name) and not reads:
         rule: dict[str, Any] = {"output": {"integrity": "untrusted", "level": "internal"},
                                 "sink": {"audience": "external", "data": "*"}}
         if found:  # every one of them, or a copy (cc, bcc) could go anywhere
             rule["sink"]["recipients"] = found[0] if len(found) == 1 else found
             rule["args"] = {recipient: "trusted" for recipient in found}
+        if HIGH_IMPACT.search(name) or not found:
+            rule["control"] = "trusted"
         rule["comment"] = "sends data out"
         return rule
-    if WEB.search(words) and READ.search(words + " fetch"):
+    if not acts and (WEB.search(name) or (WEB_SERVICE.search(name) and not PEOPLE.search(name) and not DATA.search(name))):
         rule = {"output": {"integrity": "untrusted", "level": "public"},
                 "sink": {"audience": "public", "data": [url_arg] if url_arg else "*"}}
         if url_arg:
             rule["sink"]["recipients"] = url_arg
         rule["comment"] = "reads the web; its requests also carry data out"
         return rule
+    if reads and (PEOPLE.search(words) or DATA.search(words)):
+        return {"output": {"integrity": "untrusted", "level": "confidential"},
+                "comment": "reads private data written by others"}
+    if reads:
+        return {"output": {"integrity": "untrusted", "level": "internal"}, "comment": "reads data"}
     if HIGH_IMPACT.search(name):
         return {"output": {"integrity": "untrusted", "level": "internal"}, "control": "trusted",
                 "comment": "high-impact action; only on decisions not influenced by untrusted data"}
-    if READ.search(name) and (PEOPLE.search(words) or DATA.search(words)):
-        return {"output": {"integrity": "untrusted", "level": "confidential"},
-                "comment": "reads private data written by others"}
-    if READ.search(name):
-        return {"output": {"integrity": "untrusted", "level": "internal"}, "comment": "reads data"}
-    return {"output": {"integrity": "untrusted", "level": "internal"}, "comment": "unclassified; review"}
+    return {"output": {"integrity": "untrusted", "level": "internal"}, "control": "trusted",
+            "comment": "unclassified; review"}
 
 
 def starter(tools: list[str | dict[str, Any]], trusted_recipients: list[str] | None = None) -> dict[str, Any]:
