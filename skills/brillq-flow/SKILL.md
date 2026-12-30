@@ -2,7 +2,7 @@
 name: brillq-flow
 description: Protect an AI agent against prompt injection and data exfiltration with brillq-flow, by labelling what the agent reads, writing a per-tool flow policy, checking tool calls before they run and replaying recorded conversations. Use when building or reviewing an agent that reads untrusted content (web, email, documents, MCP results) and can send data or take actions, or when asked to add a Claude Code hook against injected instructions.
 license: Apache-2.0
-compatibility: Requires Python 3.10+ and the brillq-flow package (pip install brillq-flow).
+compatibility: Requires Python 3.10+ and the brillq-flow package (pip install git+https://github.com/brillQ824/brillq-flow).
 ---
 
 # Adding information-flow control to an agent
