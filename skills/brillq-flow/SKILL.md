@@ -27,3 +27,13 @@ compatibility: Requires Python 3.10+ and the brillq-flow package (pip install br
 - Approvals, endorsements and declassifications are decisions for a person, with `by=` naming them.
 - `"data_mode": "context"` on a sink also catches reworded confidential data, with more questions to the user.
 - Matching sees arguments only: what a tool reads by itself (files, environment variables) is not visible. Encoded values (base64, hex) and short secrets (keys under 16 characters) are not recognised.
+
+## Show the result to a person
+
+Save it as a page with a picture on top, one file that works offline, and give the person its path:
+
+```bash
+brillq-flow replay conversation.json --policy policy.json --report run.html
+```
+
+A name ending in `.svg` saves the picture alone.
