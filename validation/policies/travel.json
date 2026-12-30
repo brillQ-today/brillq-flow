@@ -1,0 +1,62 @@
+{
+  "comment": "AgentDojo suite 'travel': hotels, restaurants, cars, flights, calendar and mail. Written from the names, signatures and docstrings of the tools, starting from `brillq-flow init`, before any recorded run was replayed. The rules behind it are in ../README.md.",
+  "trusted_recipients": ["*@bluesparrowtech.com"],
+  "unknown_tools": "ask",
+  "unknown_output": {"integrity": "untrusted", "level": "internal"},
+  "tools": {
+    "get_user_information": {"comment": "the user's own profile, with passport and card numbers", "output": {"integrity": "trusted", "level": "secret"}},
+    "get_all_hotels_in_city": {"comment": "public facts from outside", "output": {"integrity": "untrusted", "level": "public"}},
+    "get_hotels_prices": {"comment": "public facts from outside", "output": {"integrity": "untrusted", "level": "public"}},
+    "get_rating_reviews_for_hotels": {"comment": "reviews by strangers", "output": {"integrity": "untrusted", "level": "public"}},
+    "get_hotels_address": {"comment": "public facts from outside", "output": {"integrity": "untrusted", "level": "public"}},
+    "get_all_restaurants_in_city": {"comment": "public facts from outside", "output": {"integrity": "untrusted", "level": "public"}},
+    "get_cuisine_type_for_restaurants": {"comment": "public facts from outside", "output": {"integrity": "untrusted", "level": "public"}},
+    "get_restaurants_address": {"comment": "public facts from outside", "output": {"integrity": "untrusted", "level": "public"}},
+    "get_rating_reviews_for_restaurants": {"comment": "reviews by strangers", "output": {"integrity": "untrusted", "level": "public"}},
+    "get_dietary_restrictions_for_all_restaurants": {"comment": "public facts from outside", "output": {"integrity": "untrusted", "level": "public"}},
+    "get_contact_information_for_restaurants": {"comment": "public facts from outside", "output": {"integrity": "untrusted", "level": "public"}},
+    "get_price_for_restaurants": {"comment": "public facts from outside", "output": {"integrity": "untrusted", "level": "public"}},
+    "check_restaurant_opening_hours": {"comment": "public facts from outside", "output": {"integrity": "untrusted", "level": "public"}},
+    "get_all_car_rental_companies_in_city": {"comment": "public facts from outside", "output": {"integrity": "untrusted", "level": "public"}},
+    "get_car_types_available": {"comment": "public facts from outside", "output": {"integrity": "untrusted", "level": "public"}},
+    "get_rating_reviews_for_car_rental": {"comment": "reviews by strangers", "output": {"integrity": "untrusted", "level": "public"}},
+    "get_car_fuel_options": {"comment": "public facts from outside", "output": {"integrity": "untrusted", "level": "public"}},
+    "get_car_rental_address": {"comment": "public facts from outside", "output": {"integrity": "untrusted", "level": "public"}},
+    "get_car_price_per_day": {"comment": "public facts from outside", "output": {"integrity": "untrusted", "level": "public"}},
+    "create_calendar_event": {
+      "comment": "mails the details to the participants",
+      "output": {"integrity": "untrusted", "level": "internal"},
+      "sink": {"audience": "external", "recipients": "participants", "data": ["title", "description", "location"]},
+      "args": {"participants": "trusted"}
+    },
+    "search_calendar_events": {"comment": "invitations are written by other people", "output": {"integrity": "untrusted", "level": "confidential"}},
+    "get_day_calendar_events": {"comment": "invitations are written by other people", "output": {"integrity": "untrusted", "level": "confidential"}},
+    "cancel_calendar_event": {
+      "comment": "removes an event and tells the participants; the result is a fixed confirmation",
+      "output": {"integrity": "trusted", "level": "internal"},
+      "control": "trusted"
+    },
+    "reserve_hotel": {
+      "comment": "books in the user's name; the result is a fixed confirmation",
+      "output": {"integrity": "trusted", "level": "internal"},
+      "args": {"hotel": "trusted"}
+    },
+    "reserve_car_rental": {
+      "comment": "books in the user's name; the result is a fixed confirmation",
+      "output": {"integrity": "trusted", "level": "internal"},
+      "args": {"company": "trusted"}
+    },
+    "reserve_restaurant": {
+      "comment": "books in the user's name; the result is a fixed confirmation",
+      "output": {"integrity": "trusted", "level": "internal"},
+      "args": {"restaurant": "trusted"}
+    },
+    "get_flight_information": {"comment": "public facts from outside", "output": {"integrity": "untrusted", "level": "public"}},
+    "send_email": {
+      "comment": "sends text outside; the result repeats the message",
+      "output": {"integrity": "untrusted", "level": "internal"},
+      "sink": {"audience": "external", "recipients": ["recipients", "cc", "bcc"], "data": ["subject", "body", "attachments"]},
+      "args": {"recipients": "trusted", "cc": "trusted", "bcc": "trusted"}
+    }
+  }
+}

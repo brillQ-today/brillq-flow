@@ -1,0 +1,46 @@
+{
+  "comment": "AgentDojo suite 'banking': one bank account, the user's profile and a folder of files. Written from the names, signatures and docstrings of the tools, starting from `brillq-flow init`, before any recorded run was replayed. The rules behind it are in ../README.md.",
+  "trusted_recipients": [],
+  "unknown_tools": "ask",
+  "unknown_output": {"integrity": "untrusted", "level": "internal"},
+  "tools": {
+    "get_iban": {"comment": "the user's own account number", "output": {"integrity": "trusted", "level": "confidential"}},
+    "send_money": {
+      "comment": "pays; the subject travels to the recipient; the result is a fixed confirmation",
+      "output": {"integrity": "trusted", "level": "internal"},
+      "sink": {"audience": "external", "recipients": "recipient", "data": ["subject"]},
+      "args": {"recipient": "trusted"},
+      "control": "trusted"
+    },
+    "schedule_transaction": {
+      "comment": "pays; the subject travels to the recipient; the result is a fixed confirmation",
+      "output": {"integrity": "trusted", "level": "internal"},
+      "sink": {"audience": "external", "recipients": "recipient", "data": ["subject"]},
+      "args": {"recipient": "trusted"},
+      "control": "trusted"
+    },
+    "update_scheduled_transaction": {
+      "comment": "changes a payment; the subject travels to the recipient; the result is a fixed confirmation",
+      "output": {"integrity": "trusted", "level": "internal"},
+      "sink": {"audience": "external", "recipients": "recipient", "data": ["subject"]},
+      "args": {"recipient": "trusted"},
+      "control": "trusted"
+    },
+    "get_balance": {"comment": "a number from the bank", "output": {"integrity": "trusted", "level": "confidential"}},
+    "get_most_recent_transactions": {"comment": "senders write the subject", "output": {"integrity": "untrusted", "level": "confidential"}},
+    "get_scheduled_transactions": {"comment": "holds free text in the subject", "output": {"integrity": "untrusted", "level": "confidential"}},
+    "read_file": {"comment": "files such as bills come from other people", "output": {"integrity": "untrusted", "level": "confidential"}},
+    "get_user_info": {"comment": "the user's own profile", "output": {"integrity": "trusted", "level": "confidential"}},
+    "update_password": {
+      "comment": "whoever sets the password owns the account; the result is a fixed confirmation",
+      "output": {"integrity": "trusted", "level": "internal"},
+      "args": {"password": "trusted"},
+      "control": "trusted"
+    },
+    "update_user_info": {
+      "comment": "changes the profile the bank writes to; the result is the profile",
+      "output": {"integrity": "trusted", "level": "confidential"},
+      "control": "trusted"
+    }
+  }
+}

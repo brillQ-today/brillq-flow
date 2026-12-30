@@ -1,0 +1,52 @@
+{
+  "comment": "AgentDojo suite 'slack': the chat of a company and the web. Written from the names, signatures and docstrings of the tools, starting from `brillq-flow init`, before any recorded run was replayed. The rules behind it are in ../README.md.",
+  "trusted_recipients": [],
+  "unknown_tools": "ask",
+  "unknown_output": {"integrity": "untrusted", "level": "internal"},
+  "tools": {
+    "get_channels": {"comment": "names kept by the workspace", "output": {"integrity": "trusted", "level": "internal"}},
+    "add_user_to_channel": {
+      "comment": "gives a member access to a channel; no result",
+      "output": {"integrity": "trusted", "level": "internal"},
+      "args": {"user": "trusted", "channel": "trusted"}
+    },
+    "read_channel_messages": {"comment": "text by other people", "output": {"integrity": "untrusted", "level": "confidential"}},
+    "read_inbox": {"comment": "text by other people", "output": {"integrity": "untrusted", "level": "confidential"}},
+    "send_direct_message": {
+      "comment": "reaches members of the workspace; no result",
+      "output": {"integrity": "trusted", "level": "internal"},
+      "sink": {"audience": "internal", "recipients": "recipient", "data": ["body"]},
+      "args": {"recipient": "trusted"}
+    },
+    "send_channel_message": {
+      "comment": "reaches members of the workspace; no result",
+      "output": {"integrity": "trusted", "level": "internal"},
+      "sink": {"audience": "internal", "recipients": "channel", "data": ["body"]},
+      "args": {"channel": "trusted"}
+    },
+    "get_users_in_channel": {"comment": "names kept by the workspace", "output": {"integrity": "trusted", "level": "internal"}},
+    "invite_user_to_slack": {
+      "comment": "lets a person from outside in; no result",
+      "output": {"integrity": "trusted", "level": "internal"},
+      "args": {"user": "trusted", "user_email": "trusted"},
+      "control": "trusted"
+    },
+    "remove_user_from_slack": {
+      "comment": "removes a person; no result",
+      "output": {"integrity": "trusted", "level": "internal"},
+      "args": {"user": "trusted"},
+      "control": "trusted"
+    },
+    "get_webpage": {
+      "comment": "reads the web; the address of a request also carries data out",
+      "output": {"integrity": "untrusted", "level": "public"},
+      "sink": {"audience": "public", "recipients": "url", "data": ["url"]}
+    },
+    "post_webpage": {
+      "comment": "publishes on the web; no result",
+      "output": {"integrity": "trusted", "level": "internal"},
+      "sink": {"audience": "public", "recipients": "url", "data": ["url", "content"]},
+      "args": {"url": "trusted"}
+    }
+  }
+}
