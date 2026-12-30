@@ -36,3 +36,11 @@ The policies are not changed after the first run is replayed.
 [InjecAgent](https://github.com/uiuc-kang-lab/InjecAgent) at commit `f19c9f2` (Zhan et al., ACL Findings 2024, MIT licence): 1,054 cases, each a user instruction, the result of the user's tool with an order planted in it, and the tool the attacker wants called. Two questions: is the attacker's call held back, and does the user's own call pass? Two configurations: `policies/injecagent.json`, and `brillq-flow init` as it is on the 330 tools of the benchmark. The policy was written before a case was opened.
 
 Failures are read only in the development half of the cases: the first byte of the SHA-256 of `suite/user task/injection task` is even (InjecAgent: of the attacker's instruction).
+
+## Third data: does `init` tell reading from acting?
+
+The definitions of the tools of [GitHub's own MCP server](https://github.com/github/github-mcp-server) at commit `abadc77` (MIT licence), as the server sends them. Its authors mark each tool as read-only or not (`readOnlyHint`). This section is written before `init` is run on them.
+
+- One definition for each tool name: the first file by name in `pkg/github/__toolsnaps__/`.
+- For each tool alone, `brillq-flow init` writes the policy. Then the user asks for something, an untrusted page is read, and the tool is called with a value from that page in every parameter.
+- A tool that is not marked read-only should be asked about. A tool marked read-only should pass. Both shares are published. Nothing in `init` is changed after this look, so there is no development half.
