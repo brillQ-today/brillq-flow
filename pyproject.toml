@@ -8,8 +8,8 @@ version = "0.1.0"
 description = "Information-flow control for AI agents: label what the agent reads, trace where tool arguments come from, and stop injected instructions and confidential data from reaching tools that act or send."
 readme = "README.md"
 requires-python = ">=3.10"
-license = "Apache-2.0"
-license-files = ["LICENSE"]
+license = "Apache-2.0 AND OFL-1.1"
+license-files = ["LICENSE", "src/brillq_flow/assets/OFL.txt"]
 authors = [{ name = "brillQ sp. z o.o.", email = "hello@brillq.today" }]
 keywords = ["prompt injection", "information flow control", "agents", "security", "taint tracking", "exfiltration", "tool calling", "llm"]
 classifiers = [
@@ -41,7 +41,7 @@ brillq-flow = "brillq_flow.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-brillq_flow = ["py.typed"]
+brillq_flow = ["py.typed", "assets/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

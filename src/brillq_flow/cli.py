@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__
-from ._console import echo, run_cli
+from ._console import echo, report_option, run_cli, save_report
 from .audit import PRESETS, audit, starter, tool_name
 from .flow import Flow
 from .policy import Policy
@@ -99,6 +99,10 @@ def _replay(args: argparse.Namespace) -> int:
                 echo(f"{'':<{width + 13}}{line}")
         echo(f"\n{len(steps)} tool calls: {counts['allow']} allowed, {counts['ask']} to ask about, "
               f"{counts['deny']} denied")
+    if args.report:
+        from . import visual
+
+        save_report(args.report, visual.draw(steps, flow), visual.report(steps, flow))
     if args.log:
         flow.save_log(args.log)
     if args.fail_on == "never":
@@ -149,7 +153,7 @@ def _main(argv: list[str] | None = None) -> int:
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--version", action="version", version=f"brillq-flow {__version__}")
     sub = parser.add_subparsers(dest="cmd", required=True)
-    sub.add_parser("demo", help="a short tour on built-in sample data, no setup needed")
+    report_option(sub.add_parser("demo", help="a short tour on built-in sample data, no setup needed"))
 
     p = sub.add_parser("audit", help="find the paths a policy leaves open")
     p.add_argument("policy")
@@ -170,6 +174,8 @@ def _main(argv: list[str] | None = None) -> int:
     p.add_argument("--verbose", action="store_true", help="show the evidence behind each finding")
     p.add_argument("--log", help="append the decision log to this JSON lines file")
     p.add_argument("--fail-on", choices=["deny", "ask", "never"], default="deny")
+
+    report_option(p)
 
     p = sub.add_parser("hook", help="Claude Code PreToolUse hook (reads the event on stdin)")
     p.add_argument("--policy", required=True)

@@ -151,7 +151,7 @@ def intro() -> int:
     return welcome(NAME, __version__, TAGLINE, COMMANDS)
 
 
-def run() -> int:
+def run(report: str | None = None) -> int:
     from .cli import _main
 
     title(NAME, TAGLINE, "demo")
@@ -167,7 +167,7 @@ def run() -> int:
     heading("Every call is checked before it runs: where did its arguments come from?")
     with sample_files(files):
         command("brillq-flow replay conversation.json --policy policy.json")
-        _main(["replay", "conversation.json", "--policy", "policy.json"])
+        _main(["replay", "conversation.json", "--policy", "policy.json", *(["--report", report] if report else [])])
         buffer = io.StringIO()
         with contextlib.redirect_stdout(buffer):
             _main(["replay", "conversation.json", "--policy", "policy.json", "--json"])
