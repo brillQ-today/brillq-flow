@@ -11,7 +11,7 @@ from typing import Any
 
 from . import __version__
 from ._console import echo, run_cli
-from .audit import PRESETS, audit, starter
+from .audit import PRESETS, audit, starter, tool_name
 from .flow import Flow
 from .policy import Policy
 from .replay import load, replay, summary
@@ -32,7 +32,7 @@ def _count(n: int, word: str) -> str:
 
 
 def _tool_list(path: str) -> list[Any]:
-    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    data = json.loads(Path(path).read_bytes())
     if isinstance(data, dict) and "result" in data:
         data = data["result"]
     if isinstance(data, dict):
@@ -44,7 +44,7 @@ def _audit(args: argparse.Namespace) -> int:
     policy = Policy.load(args.policy)
     names = None
     if args.tools:
-        names = [t if isinstance(t, str) else str(t.get("name")) for t in _tool_list(args.tools)]
+        names = [tool_name(t) for t in _tool_list(args.tools)]
     findings = audit(policy, names)
     if args.json:
         echo(json.dumps([f.to_dict() for f in findings], indent=2))
@@ -78,6 +78,8 @@ def _init(args: argparse.Namespace) -> int:
 
 def _replay(args: argparse.Namespace) -> int:
     steps, flow = replay(load(args.transcript), Policy.load(args.policy))
+    if not steps and not flow.observations:
+        raise ValueError(f"no messages or events recognised in {args.transcript}")
     counts = summary(steps)
     if args.json:
         echo(json.dumps({"summary": counts, "calls": [{"index": s.index, "tool": s.tool, **s.decision.to_dict()}
@@ -109,16 +111,20 @@ def _replay(args: argparse.Namespace) -> int:
 def _hook(args: argparse.Namespace) -> int:
     """Claude Code PreToolUse hook. Prints a decision only to restrict: an allowed call goes on to the
     normal permission checks unchanged."""
-    raw = sys.stdin.read()
+    decision = None
     try:
+        # The event is UTF-8, whatever the console encoding is (on Windows it usually is not).
+        stream = getattr(sys.stdin, "buffer", None)
+        raw = stream.read() if stream else sys.stdin.read()
         event = json.loads(raw or "{}")
         if event.get("hook_event_name", "PreToolUse") != "PreToolUse":
             return 0
         policy = Policy.load(args.policy)
         flow = Flow(policy)
         transcript = event.get("transcript_path")
-        if transcript and Path(transcript).exists():
-            _, flow = replay(load(transcript), policy, flow=flow, check_calls=False)
+        if not transcript:
+            raise ValueError("the event names no session transcript")
+        replay(load(transcript), policy, flow=flow, check_calls=False)
         decision = flow.check(str(event.get("tool_name", "")), event.get("tool_input") or {})
         if args.log:
             flow.log = flow.log[-1:]
@@ -131,9 +137,10 @@ def _hook(args: argparse.Namespace) -> int:
                                                  "permissionDecisionReason": reason}}))
         return 0
     except Exception as error:  # a failing check asks the user instead of letting the call through
-        echo(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "ask",
+        action = "deny" if decision is not None and decision.action == "deny" else "ask"
+        echo(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": action,
                                                  "permissionDecisionReason": f"brillQ Flow could not check this "
-                                                                             f"call: {error}"}}))
+                                                                             f"call: {error or type(error).__name__}"}}))
         return 0
 
 

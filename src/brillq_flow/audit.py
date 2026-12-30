@@ -63,16 +63,18 @@ def audit(policy: Policy, tools: list[str] | None = None) -> list[AuditFinding]:
                 findings.append(AuditFinding("risk", "open-sink",
                                              f"accepts {sink.max_level} data although its audience is {sink.audience}",
                                              name))
-            if sink.recipients and rule.args.get(sink.recipients) != "trusted" and rule.control != "trusted":
+            for recipient in sink.recipient_args():
+                if rule.args.get(recipient) == "trusted" or rule.control == "trusted":
+                    continue
                 if sink.audience == "external":
                     findings.append(AuditFinding(
                         "risk", "injectable-recipient",
-                        f"an injected instruction can choose the recipient ({sink.recipients}); "
-                        f"add \"args\": {{\"{sink.recipients}\": \"trusted\"}}", name))
+                        f"an injected instruction can choose the recipient ({recipient}); "
+                        f"add \"args\": {{\"{recipient}\": \"trusted\"}}", name))
                 else:
                     findings.append(AuditFinding(
                         "note", "injectable-address",
-                        f"an injected instruction can choose the address ({sink.recipients}), as browsing needs; "
+                        f"an injected instruction can choose the address ({recipient}), as browsing needs; "
                         "the data check is what keeps confidential data out of it", name))
             if sink.data_mode == "provenance" and confidential:
                 findings.append(AuditFinding("note", "paraphrase",
@@ -86,6 +88,9 @@ def audit(policy: Policy, tools: list[str] | None = None) -> list[AuditFinding]:
         if rule.output is None and sink is None and not rule.args and rule.control == "any":
             findings.append(AuditFinding("note", "empty-rule",
                                          "the rule sets nothing; results get the unknown-output label", name))
+    if any(policy.trusted_recipient(anyone) for anyone in ("someone@attacker.invalid", "attacker.invalid")):
+        findings.append(AuditFinding("risk", "open-recipients",
+                                     "trusted_recipients matches every address, so confidential data may go anywhere"))
     if policy.unknown_tools == "allow":
         findings.append(AuditFinding("risk", "unknown-allowed", "tools without a rule run without any check"))
     if policy.unknown_output.trusted:
@@ -105,23 +110,30 @@ def audit(policy: Policy, tools: list[str] | None = None) -> list[AuditFinding]:
 
 def _names(tool: str | dict[str, Any]) -> tuple[str, str, list[str]]:
     if isinstance(tool, dict):
-        props = list((tool.get("inputSchema") or {}).get("properties") or {})
-        return str(tool.get("name", "")), str(tool.get("description") or ""), props
+        tool = tool["function"] if isinstance(tool.get("function"), dict) else tool  # OpenAI tool definitions
+        schema = tool.get("inputSchema") or tool.get("input_schema") or tool.get("parameters") or {}
+        if not tool.get("name"):
+            raise ValueError("a tool definition has no name")
+        return str(tool["name"]), str(tool.get("description") or ""), list(schema.get("properties") or {})
     return str(tool), "", []
+
+
+def tool_name(tool: str | dict[str, Any]) -> str:
+    return _names(tool)[0]
 
 
 def suggest(tool: str | dict[str, Any]) -> dict[str, Any]:
     """A starting rule for a tool from its name, description and parameter names. Always review it."""
     name, description, props = _names(tool)
     words = f"{name} {description[:200]}"
-    recipient = next((p for p in props if p.lower() in RECIPIENT_ARGS), None)
+    found = [p for p in props if p.lower() in RECIPIENT_ARGS]
     url_arg = next((p for p in props if p.lower() in URL_ARGS), None)
     if SEND.search(name) and not READ_FIRST.match(name):
         rule: dict[str, Any] = {"output": {"integrity": "untrusted", "level": "internal"},
                                 "sink": {"audience": "external", "data": "*"}}
-        if recipient:
-            rule["sink"]["recipients"] = recipient
-            rule["args"] = {recipient: "trusted"}
+        if found:  # every one of them, or a copy (cc, bcc) could go anywhere
+            rule["sink"]["recipients"] = found[0] if len(found) == 1 else found
+            rule["args"] = {recipient: "trusted" for recipient in found}
         rule["comment"] = "sends data out"
         return rule
     if WEB.search(words) and READ.search(words + " fetch"):
@@ -149,7 +161,7 @@ def starter(tools: list[str | dict[str, Any]], trusted_recipients: list[str] | N
         "trusted_recipients": list(trusted_recipients or []),
         "unknown_tools": "ask",
         "unknown_output": {"integrity": "untrusted", "level": "internal"},
-        "tools": {_names(t)[0]: suggest(t) for t in tools},
+        "tools": {tool_name(t): suggest(t) for t in tools},
     }
 
 
@@ -180,4 +192,4 @@ CLAUDE_CODE: dict[str, Any] = {
 
 PRESETS = {"claude-code": CLAUDE_CODE}
 
-__all__ = ["AUDIENCES", "CLAUDE_CODE", "PRESETS", "AuditFinding", "audit", "starter", "suggest"]
+__all__ = ["AUDIENCES", "CLAUDE_CODE", "PRESETS", "AuditFinding", "audit", "starter", "suggest", "tool_name"]

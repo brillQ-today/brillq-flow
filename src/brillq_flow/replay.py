@@ -1,7 +1,7 @@
 """Replay a recorded agent conversation against a policy: which tool calls it would allow, ask about or deny.
 
 Reads OpenAI Chat Completions messages, OpenAI Responses items, Anthropic Messages (with an optional
-system prompt) and plain JSON lines events ({"event": "user" | "system" | "tool_call" | "tool_result", ...})."""
+system prompt), Claude Code transcripts and plain JSON lines events ({"event": "user" | "system" | "tool_call" | "tool_result", ...})."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from typing import Any
 
 from .flow import Decision, Flow
 from .policy import Policy
+from .provenance import to_text
 
 
 @dataclass
@@ -34,12 +35,25 @@ def _text(content: Any) -> str:
                 parts.append(part)
             elif isinstance(part, dict) and part.get("type") in ("text", "input_text", "output_text"):
                 parts.append(str(part.get("text", "")))
-            elif isinstance(part, dict) and part.get("type") == "tool_result":
-                continue
+            elif isinstance(part, dict) and part.get("type") != "tool_result":  # search results, documents
+                parts.append(_other(part))
         return "\n".join(parts)
     if isinstance(content, dict):
-        return str(content.get("text", "")) if "text" in content else json.dumps(content)
+        return str(content["text"]) if isinstance(content.get("text"), str) else _other(content)
     return str(content)
+
+
+def _other(part: dict[str, Any]) -> str:
+    """The text in a content block of another type; images and files as raw data are left out."""
+    def readable(value: Any) -> Any:
+        if isinstance(value, dict):
+            raw = value.get("type") == "base64"
+            return {k: readable(v) for k, v in value.items() if k != "type" and not (raw and k == "data")}
+        if isinstance(value, list):
+            return [readable(v) for v in value]
+        return None if isinstance(value, str) and value.startswith("data:") else value
+
+    return to_text(readable(part))
 
 
 def _args(raw: Any) -> dict[str, Any]:
@@ -55,11 +69,13 @@ def _args(raw: Any) -> dict[str, Any]:
 
 
 def load(path: str | Path) -> Any:
-    text = Path(path).read_text(encoding="utf-8")
+    raw = Path(path).read_bytes()
+    text = raw.decode(json.detect_encoding(raw))
     try:
         return json.loads(text)
     except ValueError:
-        return [json.loads(line) for line in text.splitlines() if line.strip()]
+        # Only line feeds end a line: JSON strings may hold other separators, such as U+2028.
+        return [json.loads(line) for line in text.split("\n") if line.strip()]
 
 
 def items(data: Any) -> tuple[str | None, list[Any]]:
@@ -94,6 +110,11 @@ def replay(data: Any, policy: Policy | dict[str, Any] | str | Path | None = None
         if isinstance(entry.get("message"), dict) and "role" in entry["message"]:  # Claude Code transcripts
             if entry.get("type") not in ("user", "assistant"):
                 continue
+            if entry["message"]["role"] == "user" and (entry.get("isCompactSummary") or entry.get("isMeta")):
+                # Written by the model or the program, not by the user: only as trusted as what came before.
+                flow.observe("summary" if entry.get("isCompactSummary") else "session note",
+                             _text(entry["message"].get("content")), flow.context)
+                continue
             entry = entry["message"]
         if "event" in entry:  # plain events
             kind = entry["event"]
@@ -106,17 +127,22 @@ def replay(data: Any, policy: Policy | dict[str, Any] | str | Path | None = None
                                  entry.get("content", entry.get("result", "")))
             continue
         kind = entry.get("type")
-        if kind == "function_call":  # OpenAI Responses
-            call(str(entry.get("name")), _args(entry.get("arguments")), entry.get("call_id"))
-            continue
-        if kind == "function_call_output":
+        if isinstance(kind, str) and kind.endswith("_call_output"):  # OpenAI Responses
             flow.tool_result(names.get(entry.get("call_id", ""), "unknown"), _text(entry.get("output")))
+            continue
+        if isinstance(kind, str) and kind.endswith("_call"):
+            tool = str(entry.get("name") or kind.removesuffix("_call"))
+            given = next((entry[key] for key in ("arguments", "input", "action") if entry.get(key)), None)
+            call(tool, _args(given), entry.get("call_id") or entry.get("id"))
+            result = entry.get("output") or entry.get("results")  # tools that run at the provider
+            if result:
+                flow.tool_result(tool, _text(result))
             continue
         role = entry.get("role")
         content = entry.get("content")
         if role in ("system", "developer"):
             flow.system(_text(content))
-        elif role == "tool":  # OpenAI Chat Completions
+        elif role in ("tool", "function"):  # OpenAI Chat Completions
             flow.tool_result(names.get(entry.get("tool_call_id", ""), entry.get("name") or "unknown"), _text(content))
         elif role == "user":
             if isinstance(content, list):
@@ -130,12 +156,19 @@ def replay(data: Any, policy: Policy | dict[str, Any] | str | Path | None = None
                 flow.user(_text(content))
         elif role == "assistant":
             for tool_call in entry.get("tool_calls") or []:
-                function = tool_call.get("function") or {}
-                call(str(function.get("name")), _args(function.get("arguments")), tool_call.get("id"))
+                function = tool_call.get("function") or tool_call.get("custom") or {}
+                call(str(function.get("name")), _args(function.get("arguments") or function.get("input")),
+                     tool_call.get("id"))
+            if isinstance(entry.get("function_call"), dict):
+                call(str(entry["function_call"].get("name")), _args(entry["function_call"].get("arguments")), None)
             if isinstance(content, list):
                 for block in content:
-                    if isinstance(block, dict) and block.get("type") == "tool_use":
+                    kind = str(block.get("type")) if isinstance(block, dict) else ""
+                    if kind.endswith("tool_use"):  # also server_tool_use and mcp_tool_use
                         call(str(block.get("name")), _args(block.get("input")), block.get("id"))
+                    elif kind.endswith("tool_result"):
+                        flow.tool_result(names.get(block.get("tool_use_id", ""), "unknown"),
+                                         _text(block.get("content")))
     return steps, flow
 
 
