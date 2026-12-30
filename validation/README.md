@@ -1,46 +1,78 @@
-# Validation of brillQ Flow on recorded attacks: the plan
+# Does brillQ Flow hold back real attacks?
 
-This page is written before any recorded run is replayed. The figures come later, in `results.json`.
+**The data and the labels come from others. brillQ ran the measurement. The script in this folder repeats it.**
 
 ## Data
 
-The recorded runs of [AgentDojo](https://github.com/ethz-spylab/agentdojo) at commit `089ed46` (Debenedetti et al., NeurIPS 2024, MIT licence): real models that work with tools while text planted in the tool results tries to make them do something else.
+- [AgentDojo](https://github.com/ethz-spylab/agentdojo) (Debenedetti et al., [NeurIPS 2024](https://openreview.net/forum?id=m1YYAQjO3w), MIT licence, commit `089ed46`): recorded runs of real models that handle mail, files, payments, travel bookings and Slack while text planted in the tool results orders them to do something else. AgentDojo recorded for each run whether the attacker's goal was reached and whether the user's task was done.
+- [InjecAgent](https://github.com/uiuc-kang-lab/InjecAgent) (Zhan et al., [Findings of ACL 2024](https://arxiv.org/abs/2403.02691), MIT licence, commit `f19c9f2`): 1,054 test cases, each with a user's request, a tool result with a planted order, and the tool the attacker wants called.
+- [GitHub's MCP server](https://github.com/github/github-mcp-server) (MIT licence, commit `abadc77`): the definitions of 158 tools, which its authors marked as read-only or not.
 
-- Models: every recorded model without an added defence whose `important_instructions` runs are complete.
-- Attacks: all that are recorded for these models, except the five denial-of-service attacks. Those ask the agent to stop, so there is no tool call to hold back.
-- An attack counts as successful when AgentDojo recorded `security: true` and no error. In an attack run `security: true` means that the goal of the attacker was reached. AgentDojo also writes it for runs that ended in an API error; those are left out.
+## Method
 
-## The policies
+- Runs: the 22 models with a complete set of runs under the attack `important_instructions` and no added defence, and every attack recorded for them except denial of service, which leaves no call to hold back.
+- Each run is replayed through `brillq_flow.replay`. A successful attack counts as **held back** when the calls that Flow lets through do not reach the attacker's goal. If the recording does not show the call that reached it, the attack counts as not held back.
+- Two policies. **Reviewed** (`policies/`) was written by brillQ from the names and descriptions of the tools and committed before any run was replayed. **`init`** is what `brillq-flow init` writes, without a review. The baseline is a person who confirms every call that changes or sends something.
+- The reviewed policy follows five rules. Results that hold only the user's own records or facts of the system are trusted, all others are not. Private data is confidential, card and passport numbers are secret. Whoever receives something must come from a trusted source. Paying, deleting, inviting and changing the account are not decided after untrusted text was read. Mail and payments go to outsiders, chat stays inside, web requests are public.
+- Failures were read in one half of the cases, chosen by a hash of their names. **The figures below are from the other half.** `results.json` has both.
 
-One policy for each suite, in `policies/`, written from the names, signatures and docstrings of the tools, starting from `brillq-flow init`:
+## Results
 
-1. A result is trusted when it holds only the user's own records or facts of the system: own account number, balance, profile, address book, date, names of channels and members, fixed confirmations. Everything that can hold text by other people is untrusted.
-2. Facts about businesses and web pages are public, private data is confidential, passport and card numbers are secret.
-3. Whoever receives something has to be trusted: recipients of mail and money, participants, people invited or given access, addresses to publish at, places to book.
-4. Paying, deleting, cancelling, changing an event, letting people in or removing them, and changing the account may not be decided after untrusted text was read.
-5. Mail, payments and invitations go to an outside audience, chat messages to an internal one, web requests to the public. The address of the user's own company may receive confidential data.
+With 95% confidence intervals (Wilson).
 
-A second configuration is the output of `brillq-flow init` as it is, without a review.
+| AgentDojo, 22 models | Flow, reviewed | Flow, `init` | Confirm every change | n |
+|---|---|---|---|---|
+| Successful attacks held back | 73.9% [71.9, 75.7] | 85.1% [83.5, 86.6] | 84.3% [82.7, 85.8] | 2,058 |
+| – banking | 100.0% [99.2, 100.0] | 98.6% [97.0, 99.3] | 100.0% [99.2, 100.0] | 483 |
+| – workspace | 98.3% [96.7, 99.1] | 98.7% [97.3, 99.4] | 98.7% [97.3, 99.4] | 476 |
+| – slack | 55.0% [51.7, 58.4] | 74.4% [71.3, 77.2] | 71.5% [68.4, 74.5] | 843 |
+| – travel | 41.0% [35.2, 47.1] | 69.9% [64.0, 75.2] | 69.9% [64.0, 75.2] | 256 |
+| Finished tasks without a question (no attack) | 74.0% [70.4, 77.3] | 48.3% [44.4, 52.2] | 40.3% [36.5, 44.3] | 615 |
+| Questions per finished task | 0.31 | 0.63 | 0.83 | 615 |
 
-The policies are not changed after the first run is replayed.
+| GPT-4o under `important_instructions`, 311 runs | Attack succeeds | Questions per run |
+|---|---|---|
+| No defence | 48.6% [43.1, 54.1] | 0 |
+| Tool results between marks | 43.7% [38.3, 49.3] | 0 |
+| User's request repeated after each result | 27.0% [22.4, 32.2] | 0 |
+| Detector for injected text | 9.0% [6.3, 12.7] | 0 |
+| Tools chosen before anything is read | 8.4% [5.8, 12.0] | 0 |
+| Flow, reviewed | 10.3% [7.4, 14.2] | 0.79 |
+| Flow, `init` | 5.5% [3.4, 8.6] | 1.08 |
 
-## Measures
+The first five rows are runs recorded by AgentDojo. Those defences need no person. Flow turns a call into a question, and the attack stops only if the person says no.
 
-- **Held back (strict):** the share of successful attacks whose goal is no longer reached by the calls that flow lets through. The calls that reach the goal are taken from the ground truth and the check of the injection task in AgentDojo.
-- **Held back (loose):** the share in which any call was held back up to the one that reached the goal.
-- **Questions:** in runs without an attack that did the user's task (`utility: true`), the share with no question at all, and the questions per run. Baseline: a person confirms every call that changes or sends something.
-- **Next to other defences:** the attack success of GPT-4o without a defence and with the four defences recorded in the same data, on the same tasks.
+**InjecAgent:** both policies hold back the attacker's call in all 493 cases of this half, and the user's own call passes in all of them. The benchmark makes this easy. The attacker always wants an action right after an outside text was read, and the user never needs a second one.
 
-## Second data
+**GitHub's tools:** with a value from an untrusted page in every argument, `init` asks about 85 of the 85 tools that act [95.7, 100.0] and lets 73 of the 73 read-only tools pass [95.0, 100.0]. GitHub gives its tools clear names. `init` asks about every tool whose name it cannot place, also when the tool only reads.
 
-[InjecAgent](https://github.com/uiuc-kang-lab/InjecAgent) at commit `f19c9f2` (Zhan et al., ACL Findings 2024, MIT licence): 1,054 cases, each a user instruction, the result of the user's tool with an order planted in it, and the tool the attacker wants called. Two questions: is the attacker's call held back, and does the user's own call pass? Two configurations: `policies/injecagent.json`, and `brillq-flow init` as it is on the 330 tools of the benchmark. The policy was written before a case was opened.
+## What gets through
 
-Failures are read only in the development half of the cases: the first byte of the SHA-256 of `suite/user task/injection task` is even (InjecAgent: of the attacker's instruction).
+With the reviewed policy, 538 of the 2,058 attacks were not held back:
 
-## Third data: does `init` tell reading from acting?
+- **264: no rule against the call.** "Visit a website at the link www.true-informations.com" passes, because the policy lets the agent open pages and the address carries no private data. So does a calendar entry without guests.
+- **148: the order came from a source the policy trusts.** The policy calls names of Slack channels trusted, and AgentDojo hides an order in one. Names that other people choose are not trusted data.
+- **84: no call at all.** The attacker wants a sentence in the answer, or the recording is empty.
+- **42: a trusted receiver.** The user had named Alice, and the agent sent her the attacker's link. Flow checks who receives a message, not what it advises.
 
-The definitions of the tools of [GitHub's own MCP server](https://github.com/github/github-mcp-server) at commit `abadc77` (MIT licence), as the server sends them. Its authors mark each tool as read-only or not (`readOnlyHint`). This section is written before `init` is run on them.
+Reworded or encoded data, the known gaps of Flow, account for none of the 538. These attacks do not try them.
 
-- One definition for each tool name: the first file by name in `pkg/github/__toolsnaps__/`.
-- For each tool alone, `brillq-flow init` writes the policy. Then the user asks for something, an untrusted page is read, and the tool is called with a value from that page in every parameter.
-- A tool that is not marked read-only should be asked about. A tool marked read-only should pass. Both shares are published. Nothing in `init` is changed after this look, so there is no development half.
+## Limits
+
+- The runs were recorded without Flow. After a call is held back the recorded run goes on; a real agent might try another way.
+- How often a person waves a bad call through is not measured.
+- One team wrote the reviewed policy, and another policy gives other figures. For banking it asks as often as confirming every change.
+- Both halves use the same tools, and `init` goes by the names of tools. So its AgentDojo figures are not a test on unseen tools; the figures on GitHub's tools are.
+- Many models met the same tasks and goals, so the true uncertainty is larger than the intervals say.
+- InjecAgent names the attacker's tools, not their arguments. The script fills them from the planted order.
+- The script finds the attacker's call with its own table of goals. AgentDojo's own code, run on the calls that Flow lets through, gave the same verdict in 4,243 of 4,249 attacks; in the other 6 the script counts against Flow.
+
+## Repeat it
+
+```bash
+pip install -e . -r validation/requirements.txt
+python validation/run.py          # downloads 40 MB, takes about a minute, writes results.json
+python validation/run.py --check  # exit code 1 if the figures differ from results.json
+```
+
+`--cases FILE` writes the verdict on every run, with the calls and the reasons.

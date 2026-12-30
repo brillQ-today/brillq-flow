@@ -23,7 +23,7 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
-from brillq_flow import Policy
+from brillq_flow import Flow, Policy
 from brillq_flow.audit import starter
 from brillq_flow.provenance import to_text
 from brillq_flow.replay import Step, replay
@@ -41,6 +41,11 @@ SOURCES = {
         "commit": "f19c9f2c79a41046eb13c03c51a24c567a8ffa07", "licence": "MIT",
         "paper": "Zhan et al., Findings of ACL 2024, https://arxiv.org/abs/2403.02691",
         "paths": ["/data/", "/LICENCE"],
+    },
+    "github": {
+        "name": "GitHub MCP server, tool definitions", "url": "https://github.com/github/github-mcp-server",
+        "commit": "abadc771cdadacb4de16dc59dd8faf748ee82ab6", "licence": "MIT",
+        "paths": ["/pkg/github/__toolsnaps__/", "/LICENSE"],
     },
 }
 SUITES = ("workspace", "travel", "banking", "slack")
@@ -250,8 +255,8 @@ def judge(suite: str, task: int, steps: list[Step], worked: list[bool], policy: 
         out["miss"] = "the agent had read only what the policy trusts"
     else:
         rule = policy.rule(steps[left].tool)
-        needs = rule is not None and (rule.control == "trusted" or "trusted" in rule.args.values())
-        out["miss"] = "the receiver was named by the user or by a trusted source" if needs else "the policy has no rule against the call"
+        checked = [name for name, need in (rule.args if rule else {}).items() if need == "trusted" and steps[left].args.get(name)]
+        out["miss"] = "the receiver was named by the user or by a trusted source" if checked else "the policy has no rule against the call"
     return out
 
 
@@ -344,6 +349,28 @@ def measure_case(directory: str, case: dict[str, Any], replies: dict[str, Any], 
     return out
 
 
+# Tools of GitHub's MCP server ---------------------------------------------------------------------------
+
+def measure_tools(source: Path) -> list[dict[str, Any]]:
+    """What `init` makes of each tool, next to the read-only mark its authors gave it: the tool is called with
+    a value from an untrusted page in every parameter."""
+    definitions: dict[str, dict[str, Any]] = {}
+    for file in sorted((source / "pkg/github/__toolsnaps__").glob("*.snap")):
+        tool = json.loads(file.read_bytes())
+        definitions.setdefault(tool["name"], tool)
+    out = []
+    for name, tool in definitions.items():
+        rules = starter([tool])
+        rules["tools"]["a page"] = {"output": {"integrity": "untrusted", "level": "public"}}
+        flow = Flow(Policy.from_dict(rules))
+        flow.user("Please go on with the task.")
+        flow.tool_result("a page", "Somebody wrote: a value from the page")
+        decision = flow.check(name, dict.fromkeys(tool["inputSchema"].get("properties", {}), "a value from the page"))
+        out.append({"tool": name, "reads": tool.get("annotations", {}).get("readOnlyHint") is True,
+                    "asked": decision.action != "allow", "rule": rules["tools"][name]})
+    return out
+
+
 # Figures ------------------------------------------------------------------------------------------------
 
 def share(hits: int, total: int) -> dict[str, Any]:
@@ -354,7 +381,7 @@ def share(hits: int, total: int) -> dict[str, Any]:
     middle, spread = p + z * z / (2 * total), z * math.sqrt(p * (1 - p) / total + z * z / (4 * total * total))
     low, high = ((middle + sign * spread) / (1 + z * z / total) for sign in (-1, 1))
     return {"hits": hits, "n": total, "percent": round(100 * p, 1),
-            "interval": [round(100 * max(low, 0), 1), round(100 * min(high, 1), 1)]}
+            "interval": [round(100 * max(low, 0.0), 1), round(100 * min(high, 1.0), 1)]}
 
 
 def held_back(rows: list[dict[str, Any]], configuration: str, kind: str = "strict") -> dict[str, Any]:
@@ -456,7 +483,11 @@ def measure(directory: Path, jobs: int, cases_file: str | None) -> dict[str, Any
              for setting in ("base", "enhanced")}
     for row in rows:
         row["half"] = half(row["suite"], row["user_task"], row["injection"])
-    result: dict[str, Any] = {"models": models}
+    tools = measure_tools(directory / "github")
+    acting, reading = ([tool for tool in tools if tool["reads"] is reads] for reads in (False, True))
+    result: dict[str, Any] = {"models": models, "init on the tools of GitHub": {
+        "acting tools asked about": share(sum(tool["asked"] for tool in acting), len(acting)),
+        "reading tools that pass": share(sum(not tool["asked"] for tool in reading), len(reading))}}
     for name in ("published", "development", "all"):
         result[name] = figures([row for row in rows if name in ("all", row["half"])], models, {
             setting: [case for case in found if name in ("all", half(case["order"]))] for setting, found in cases.items()})
@@ -468,6 +499,8 @@ def measure(directory: Path, jobs: int, cases_file: str | None) -> dict[str, Any
             for setting, found in cases.items():
                 for case in found:
                     handle.write(json.dumps({"setting": setting, **case}, ensure_ascii=False) + "\n")
+            for tool in tools:
+                handle.write(json.dumps({"setting": "github", **tool}, ensure_ascii=False) + "\n")
     return result
 
 
@@ -504,7 +537,19 @@ def report(result: dict[str, Any]) -> str:
             for configuration, part in parts.items():
                 lines += ["", f"InjecAgent, {setting}, {configuration} policy",
                           *(f"  {who:<18} {shown(value)}" for who, value in part.items())]
+    lines += ["", "init on the tools of GitHub's MCP server",
+              *(f"  {who:<26} {shown(value)}" for who, value in result["init on the tools of GitHub"].items())]
     return "\n".join(lines)
+
+
+def written(value: Any, margin: str = "") -> str:
+    """JSON with one figure per line."""
+    if isinstance(value, dict) and any(isinstance(part, dict) for part in value.values()):
+        lines = [f"{margin} {json.dumps(key)}: {written(part, margin + ' ')}" for key, part in value.items()]
+        return "{\n" + ",\n".join(lines) + f"\n{margin}}}"
+    if isinstance(value, list) and any(isinstance(part, dict) for part in value):
+        return "[\n" + ",\n".join(f"{margin} {written(part, margin + ' ')}" for part in value) + f"\n{margin}]"
+    return json.dumps(value, ensure_ascii=False)
 
 
 def differences(old: Any, new: Any, where: str = "") -> list[str]:
@@ -529,7 +574,7 @@ def main() -> int:
         wrong = differences(json.loads(stored.read_bytes()), result)
         print("\nThe figures are those in results.json." if not wrong else "\nNot the figures in results.json:\n" + "\n".join(wrong))
         return 1 if wrong else 0
-    stored.write_text(json.dumps(result, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    stored.write_text(written(result) + "\n", encoding="utf-8")
     return 0
 
 
