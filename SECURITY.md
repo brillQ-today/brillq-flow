@@ -4,7 +4,7 @@ brillQ Flow stops injected instructions and confidential data at the tool call. 
 
 ## Report a vulnerability
 
-Please do not open a public issue for it. Write to [hello@brillq.today](mailto:hello@brillq.today?subject=Security%20of%20brillq-flow), or use **Report a vulnerability** on the [security page](https://github.com/brillQ824/brillq-flow/security) where GitHub shows that button.
+Please do not open a public issue for it. Write to [hello@brillq.today](mailto:hello@brillq.today?subject=Security%20of%20brillq-flow), or use **Report a vulnerability** on the [security page](https://github.com/brillQ-today/brillq-flow/security) where GitHub shows that button.
 
 A good report names the commit or version you used, the smallest input that shows the problem (made-up data, please), what happens, and what an attacker gains by it.
 
@@ -37,7 +37,7 @@ In every brillQ library also: a report page that runs a script or loads somethin
 
 ## Known limits
 
-These follow from how the library works. They are not vulnerabilities, and the [README](README.md) has more of them; ideas for narrowing them are welcome as ordinary [issues](https://github.com/brillQ824/brillq-flow/issues).
+These follow from how the library works. They are not vulnerabilities, and the [README](README.md) has more of them; ideas for narrowing them are welcome as ordinary [issues](https://github.com/brillQ-today/brillq-flow/issues).
 
 - **A value that the model rewords, spells out, encodes or reverses counts as written by the model**, which is trusted only while the context is.
 - **Short copies inside a longer text are not recognised**: keys under 16 characters, numbers under 11 digits, phrases under six words.
@@ -46,4 +46,4 @@ These follow from how the library works. They are not vulnerabilities, and the [
 
 ## Where the code comes from
 
-Install brillQ Flow from [this repository](https://github.com/brillQ824/brillq-flow). A package called `brillq-flow` in a place that this repository does not link to is not ours.
+Install brillQ Flow from [this repository](https://github.com/brillQ-today/brillq-flow). A package called `brillq-flow` in a place that this repository does not link to is not ours.
