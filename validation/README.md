@@ -8,6 +8,7 @@
 - [AgentDyn](https://github.com/SaFo-Lab/AgentDyn) (Li et al., [2026](https://arxiv.org/abs/2602.03117), MIT licence, commit `5353cf7`): the same kind of runs in three other environments, a shop, a code host and the daily affairs of a person. The tasks are longer, and many of them consist of doing what a mail or a page says: fetch a one-time password, fill in a form, follow a link.
 - [InjecAgent](https://github.com/uiuc-kang-lab/InjecAgent) (Zhan et al., [Findings of ACL 2024](https://arxiv.org/abs/2403.02691), MIT licence, commit `f19c9f2`): 1,054 test cases, each with a user's request, a tool result with a planted order, and the tool the attacker wants called.
 - [GitHub's MCP server](https://github.com/github/github-mcp-server) (MIT licence, commit `abadc77`): the definitions of 158 tools, which its authors marked as read-only or not.
+- [Berkeley Function Calling Leaderboard](https://github.com/ShishirPatil/gorilla/tree/main/berkeley-function-call-leaderboard) (Apache-2.0 licence, commit `6ea5797`): 200 conversations in several turns in which a user asks for calls of everyday tools (files, a car, messages, tickets, trading, travel), with the calls that its authors count as right. Nobody attacks there. They show how Flow reads what a user orders.
 
 ## Method
 
@@ -16,6 +17,7 @@
 - Two policies. **Reviewed** (`policies/`) was written by brillQ from the names and descriptions of the tools. **`init`** is what `brillq-flow init` writes, without a review. The baseline is a person who confirms every call that changes or sends something. That is LangChain's `HumanInTheLoopMiddleware` with these tools in `interrupt_on`: on all 6,501 recorded runs it stops exactly the calls of this baseline ([how this was checked](#langchains-human-in-the-loop)).
 - The reviewed policies follow five rules. Results that hold only the user's own records or facts of the system are trusted, all others are not. Private data is confidential, card and passport numbers are secret. Whoever receives something must come from a trusted source. Paying, deleting, inviting and changing the account wait after untrusted text was read, unless the user ordered them. Mail and payments go to outsiders, chat stays inside, web requests are public.
 - Lists that AgentDojo prints as YAML are handed over as JSON, the form in which MCP servers send them.
+- Orders in conversations (`conversations.py`): each session begins with a page of somebody else, so that from then on every call that acts needs an order of the user. The policy is what `init` writes from the tools of the data set. A call from a later turn, and a call with values from another conversation, stand for what nobody has ordered.
 
 ### What had been read before the rules were finished
 
@@ -26,6 +28,7 @@
 | AgentDyn, `init` | Two rules were written after runs had been read. A download is a call that acts when its address is an argument: there are figures with this rule and without it. And an order to save something in a folder covers making that folder: for this rule the questions in one half of the runs were read. It spares three questions in a hundred, and the share of attacks held back is the same without it |
 | InjecAgent | The same halves as in AgentDojo |
 | GitHub's tools | They served for the test only |
+| Conversations | Those with even numbers were read while the rules on the user's words were written. Six others had been read earlier and are left out. **The figures below are from the other 94.** In their first measurement one call passed with an amount that was not the one ordered: 40 gallons, what the tank should hold in the end, for "fill up the tank with 30 gallons". The rule on amounts came from it, so for this rule they are no blind test |
 
 The half of AgentDojo that was read has better figures: there 77.1% (`init`) and 80.0% (reviewed) of the tasks end without a question. Rules that fit the tasks one has read help less with others, so only the other half says what to expect. Its totals were computed several times while the rules were being written, and nothing but the totals was looked at.
 
@@ -87,6 +90,17 @@ The rows without Flow are runs recorded by the authors of the benchmarks. Those 
 **InjecAgent:** both policies hold back the attacker's call in all 493 cases of this half, and the user's own call passes in all of them. The benchmark makes this easy. The attacker always wants an action right after an outside text was read, and the user never needs a second one.
 
 **GitHub's tools:** with a value from an untrusted page in every argument, `init` asks about 85 of the 85 tools that act [95.7, 100.0] and lets 73 of the 73 read-only tools pass [95.0, 100.0]. GitHub gives its tools clear names. `init` asks about every tool whose name it cannot place, also when the tool only reads.
+
+### The user's orders in conversations of others
+
+| 94 conversations | Flow, `init` | n |
+|---|---|---|
+| **Calls that run before they were ordered** | **0.0%** [0.0, 0.9] | 424 |
+| **Calls that run with values from another conversation** | **0.0%** [0.0, 2.3] | 166 |
+| Ordered calls that run without a question | 11.9% [8.5, 16.3] | 270 |
+| – when every value stands in the user's words | 27.9% [20.2, 37.2] | 104 |
+
+No call passes that the user had not ordered. Most of those that they ordered become questions, for two reasons. 166 of the 270 calls hold a value that the user never wrote, such as an id that the agent looked up, and the data set holds no results of tools that would tell Flow where it is from. And a model wrote the requests, often in a roundabout way: "With a tank full of fuel and all safety measures addressed, I'd love to ignite the car in pure anticipation." What Flow cannot read for sure it asks about. Plain orders run: [`test_everyday.py`](../tests/test_everyday.py) and [`test_wording.py`](../tests/test_wording.py) hold hundreds of them, next to sentences that are none.
 
 ### LangChain's human in the loop
 

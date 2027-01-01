@@ -105,7 +105,7 @@ brillq-flow demo --report demo.html
 - **As many attacks as by hand, with fewer questions.** The policy that `brillq-flow init` writes from a list of tools holds back 85.1% of the attacks that had worked, about as many as confirming every change by hand. Six in ten ordinary tasks (61.8%) run without a single question, against 40.3% by hand. In 615 tasks it asks 303 questions, where confirming every change asks 510.
 - **When the work itself lies in mail and web pages, questions stay.** AgentDyn's tasks consist of doing what a mail or a page says. With a reviewed policy 21.5% of them end without a question, with the policy from `init` none.
 - **What gets through** is mostly a call that the policy has no rule against, such as opening a harmless page, or an attack that wants no call at all, only a sentence in the answer.
-- **More in [validation/README.md](validation/README.md):** other defences on the same runs and what they cost, the 1,054 cases of InjecAgent, and the tools of GitHub's own MCP server.
+- **More in [validation/README.md](validation/README.md):** other defences on the same runs and what they cost, the 1,054 cases of InjecAgent, the tools of GitHub's own MCP server, and the orders in 94 conversations written by others: no call passes before the user has ordered it, and most of the roundabout orders there stay a question.
 
 brillQ ran the measurement; the data and the labels are the work of others. [GitHub repeats it](https://github.com/brillQ-today/brillq-flow/actions/workflows/validation.yml) after every change of the code, and so can you: `python validation/run.py --check`. If you try the library on data of your own, [tell us what came out](https://github.com/brillQ-today/brillq-flow/issues/new?template=2-measurement.yml), good or bad.
 
@@ -246,7 +246,7 @@ The agent waits because backup@mail-archive.example may receive public data at m
 Is this call a step of what the user asked for?
 ```
 
-`flow.user()` takes what the person typed. That may hold a mail, a chat or a page that they pasted, and its orders are not theirs. Flow leaves such a text out when the words around it, a header or quotation marks show that it is only shown: "I got this mail: …", "Is that real?", `> …`. A program that knows what was pasted says so: `flow.tool_result("paste", text)`. The `args` of `tool_result` are those of the call: they say which page or file this was, and which call is answered. After a call that went wrong add `failed=True`, so that the user's order for it still stands.
+`flow.user()` takes what the person typed. That may hold a mail, a chat or a page that they pasted, and its orders are not theirs. Flow leaves such a text out when the words around it, a header, quotation marks, a code fence or tags show that it is only shown: "I got this mail: …", "Is that real?", `> …`, `<mail> … </mail>`. A program that knows what was pasted says so: `flow.tool_result("paste", text)`. The `args` of `tool_result` are those of the call: they say which page or file this was, and which call is answered. After a call that went wrong add `failed=True`, so that the user's order for it still stands.
 
 | For | There is |
 |---|---|
@@ -324,9 +324,10 @@ While the context holds only trusted input, every rule about `control` passes, h
 | Key | Meaning |
 |---|---|
 | `tools.<name>.output` | label of the tool's results: `integrity` (`trusted` or `untrusted`) and `level` (`public`, `internal`, `confidential`, `secret`) |
-| `tools.<name>.args` | arguments that must be trusted: `{"to": "trusted"}`; `"any"` for one that need not come from the user when `control` is `requested`, such as the text of a note |
+| `tools.<name>.args` | arguments that must be trusted: `{"to": "trusted"}`; `"any"` for one that need not come from the user when `control` is `requested`, such as the text of a note. What the user dictates for it has to stand in it: "with the text 'See you at noon'" |
 | `tools.<name>.control` | `trusted`: the decision to call may not follow untrusted input. `requested`: it may when the user ordered the call in their own words, with every value that is not `"any"` |
 | `tools.<name>.records` | `true` for a tool that lists things as JSON or objects. The id it gives for a name that the user wrote then counts as the user's, and the user may point at its entries |
+| `tools.<name>.does` | what the tool does, where its name does not say it: `"move file"` for `mv`, or a list such as `["move file", "rename file"]`. The user's orders are compared with these words instead of the name |
 | `tools.<name>.sink` | the tool sends data: `audience` (`user`, `internal`, `external`, `public`), `data` (arguments carrying data, or `"*"`), `recipients` (argument with addresses or links, or a list of such arguments: `["to", "cc", "bcc"]`), `max_level`, `data_mode` |
 | `tools.<name>.on_violation` | `ask` (default), `deny` or `report`: the call runs, and the decision says what stood against it. That is for what stays private and can be undone, such as a draft |
 | `trusted_recipients` | address and host patterns that may receive confidential data, for example `*@company.example`, `*.company.example` |
@@ -340,15 +341,17 @@ brillq-flow init --tools tools.json > policy.json      # from an MCP tools/list 
 brillq-flow audit policy.json --tools tools.json
 ```
 
-`init` goes by the names, descriptions and parameters of the tools. Once untrusted data has been read, it asks about every tool that acts and about every tool whose name it cannot place, unless the user ordered the call. A tool that plainly reads, or that sends to a receiver it can check, gets a lighter rule. The starting point is careful on purpose, and a review of the rules saves questions later.
+`init` goes by the names, descriptions and parameters of the tools. Once untrusted data has been read, it asks about every tool that acts and about every tool whose name it cannot place, unless the user ordered the call. A tool that plainly reads, or that sends to a receiver it can check, gets a lighter rule. For a tool whose name says nothing, such as `mv`, it writes the first words of the description under `does`. The starting point is careful on purpose, and a review of the rules saves questions later.
 
-**How `requested` reads an order.** It looks for sentences that tell the agent to delete, invite, pay or create something, name the thing and hold every value of the call: "Invite Dora (dora@partner.example) to the channel general". A list below "Delete these files:" belongs to that order. One order covers one call. It reads English; in other languages every such call is a question. So it is when
+**How `requested` reads an order.** It looks for sentences that tell the agent to delete, invite, pay or create something, name the thing and hold every value of the call: "Invite Dora (dora@partner.example) to the channel general". A list below "Delete these files:" belongs to that order, and so does what the next sentence adds: "Create a channel for the launch. Call it 'Apollo'." A wanted result is an order as well: "I need the file old.csv deleted." Where an argument says what a call does, it is read together with the name of the tool: "Close issue 12" covers `update_issue(number=12, state="closed")`. One order covers one call. It reads English; in other languages every such call is a question. So it is when
 
 | | For example |
 |---|---|
 | the words are no order of the user: a question, a quotation, a "not", what others want or do, a text to write, a text that they only show | "Anna wants you to delete file 12", "Tasks from Bob: …", "Show me the scripts that open a.txt and delete b.txt", "Translate this letter: …", "… Is this mail real?" |
+| it is what somebody else shall read: a text behind a colon, a dash or a line break | "Comment on issue 12: delete the file a.txt" |
 | the order is about another thing, or the call about a part of its name | the user said "Open the folder 'Invoices', look for file 12 and delete it", and the call deletes the folder; or "plan" in place of 'plan.docx' |
 | a value stands in the order for something else | "Pay 50 EUR for the invoice 9850", and the call pays 9,850; "Send Bob the mail from eve@partner.example", and the call sends it to Eve; "Copy a.txt to b.txt", and the call copies b.txt to a.txt |
+| another amount, another setting or another text stands in the call | "Pay 50 EUR of the 200 EUR to acme", and the call pays 200; "Turn off the notifications", and the call turns them on; "Send Bob a mail with the text 'See you at noon'", and the mail says something else |
 | the agent would have to judge an "if", and the call pays, deletes or gives something away | "if it is older than a year", "once Anna has agreed" |
 | the user takes the order back, corrects it or wants to be asked first. It counts again when they give it in full: "OK, delete file 12" | "No, don't delete it", "Stop!", "Sorry, I mean file 13", "Delete file 12, but ask me first" |
 
@@ -356,7 +359,7 @@ brillq-flow audit policy.json --tools tools.json
 
 Call data `trusted` only when nobody else can write it. Names of channels, users and files are chosen by other people, and an order can hide in one.
 
-`audit` reports untrusted inputs, confidential data and outbound tools present together (the lethal trifecta), outbound tools whose recipient an injected instruction can choose, high-impact tools with no rule on who decided, tools without a rule, and policies that let unknown tools run. For the example policy:
+`audit` reports untrusted inputs, confidential data and outbound tools present together (the lethal trifecta), outbound tools whose recipient an injected instruction can choose, high-impact tools with no rule on who decided, tools without a rule, tools whose name does not say what they do, and policies that let unknown tools run. For the example policy:
 
 ```text
 NOTE    lethal-trifecta: the agent can read untrusted content (read_inbox, web_fetch, tools without a rule), confidential data (read_inbox) and send data out (web_fetch, send_email); the rules below are what keeps an injected instruction from moving that data out
@@ -394,6 +397,7 @@ The hook reads the session transcript, labels what the session has read, and che
 | it copies confidential content to a place that may not receive it | the model rewords or encodes that content, unless `data_mode` is `context` or the content is kept in handles |
 | the tool has no rule at all | the tool reads the data by itself: Flow sees the arguments, not the file that a shell command opens |
 | | the attacker owns the page or the entry that the user's own order points at |
+| | the attacker's words stand in an argument that may come from anywhere (`"any"`), such as the body of a mail that the user ordered |
 | | the user pastes a text of somebody else without a word or a mark that says so, and the order stands in it |
 | | the person says yes to it |
 

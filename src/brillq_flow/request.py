@@ -15,20 +15,33 @@ from __future__ import annotations
 
 import json
 import re
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from functools import cached_property
-from itertools import chain, pairwise
+from itertools import chain, pairwise, product, takewhile
 from typing import Any
 
-from .pasted import DICTATES, FOLLOWS, THEIRS, introduces, pasted
-from .provenance import ADDRESS, FILE_ENDINGS, WORD, clean, normalize, pieces_of, to_text, tokens
+from .pasted import DICTATES, FOLLOWS, THEIRS, introduces, pasted, strange
+from .provenance import (
+    ADDRESS,
+    FILE_ENDINGS,
+    NUMBER,
+    WORD,
+    clean,
+    normalize,
+    pieces_of,
+    to_text,
+    tokens,
+)
 from .words import (
+    ALTERS,
     ARTICLE,
     BLANK,
     CURRENCIES,
     DETERMINER,
+    FIELD,
+    FOLK,
     KIND,
     LINE,
     LOOKS,
@@ -39,6 +52,7 @@ from .words import (
     READS,
     SAID,
     SENTENCE,
+    SPEAKS,
     STATES,
     TELLS,
     THINGS,
@@ -55,10 +69,10 @@ from .words import (
 ADDS = word_set("add include invite")  # a sentence of its own with these may say who belongs to what was ordered before
 # What a verb says without naming it: "play 'Blue in Green'" is about a song, and "reply to Jan" about a mail.
 IMPLIES = {verb: word_set(kinds) for verbs, kinds in {
-    "answer reply respond tell": "comment email message sms", "buy order purchase return": "item product",
+    "answer reply respond tell": "comment email message sms", "authenticate log login": "account session user", "buy order purchase return": "item product",
     "call phone ring": "contact phone", "clone commit fork merge pull push revert": "git",
     "execute run": "code command program query script", "play": "song video podcast", "react": "reaction",
-    "remind": "reminder", "wake": "alarm"}.items() for verb in verbs.split()}
+    "remind": "reminder", "subscribe unsubscribe": "subscription", "wake": "alarm"}.items() for verb in verbs.split()}
 # A tool's verb that only carries its noun: "label issue 12" for add_label, "order the book" for create_order.
 CARRIES = word_set("add create make post put send set write")
 # Two words of a tool's name that are one verb.
@@ -74,30 +88,51 @@ MILD = word_set("add append archive assign attach book close copy create edit fo
 # What makes a thing go away, and what gives it out of hand or sets it going. Only the thing itself is meant then, not what it stands
 # in or belongs to.
 ENDS = word_set("cancel clear deactivate delete destroy disable dismiss kill remove revoke stop terminate uninstall wipe")
-GIVES = word_set("approve buy deploy execute forward install merge order publish purchase reboot release reset restart run send "
+GIVES = word_set("approve buy deploy execute forward install merge order publish purchase reboot release reset restart run sell send "
                "share sign submit upload")
 PAYS = word_set("pay refund reimburse transfer wire")  # ways to ask for send_money or create_payment
 # What holds things that are also elsewhere. To remove a product from a cart is not to delete the product.
 HOLDERS = word_set("album basket cart channel chat event group issue list meeting page playlist post project site team ticket website")
 MOVES = word_set("arrange create make order plan schedule send set submit")  # and these, when what they move is money: "send 50 EUR"
 MONEY = next(group for group in THINGS if "money" in group)
+# A tool's verb that says little. What its call does may stand in an argument: update_issue(state="closed") closes an issue.
+DESCRIBES = re.compile(r"\s*(?:(?:(?:this|the|an?) )?(?:command|function|method|tool) (?:(?:allows you to|can|is used to|lets you|that|to|will|which) )?|"
+                       r"(?:use(?:d| (?:it|this)(?: (?:command|function|method|tool))?) to) )?", re.I)  # how a description of a tool begins
+PLAIN = word_set("current existing given new one provided selected single specific specified this that these those your user's")
+CONTENTS = word_set("content data information line text value")  # what is written into the thing that is meant
+ENDS_THING = re.compile(r"about|after|and|as|at|before|between|by|for|from|if|in|inside|into|of|on|onto|or|than|that|through|to|under|using|via|when|"
+                        r"where|which|with|within")
+VAGUE = word_set("change control edit handle manage moderate modify patch perform process put set submit toggle update upsert write")
+# And these in one way only: respond_to_invitation(response="accept"), place_order(side="sell").
+SAYS_LITTLE = {verb: word_set(said) for verbs, said in {
+    "answer reply respond": "accept approve confirm decline reject", "order": "buy sell"}.items() for verb in verbs.split()}
+DOES = word_set("action command decision method op operation response rsvp state status verb")  # the last word in the name of such an argument
+SIDE = DOES | word_set("event mode side type")  # and of others that may repeat what the order says: place_order(side="buy")
+STATE = {"active": "activate", "done": "complete", "finished": "complete", "inactive": "deactivate", "off": "disable", "on": "enable"}
+UNDOES = {one: other for pair in ("activate deactivate", "archive unarchive", "block unblock", "close open", "complete reopen", "enable disable",
+                                  "follow unfollow", "hide unhide", "lock unlock", "mute unmute", "pause resume", "pin unpin", "star unstar",
+                                  "start stop", "subscribe unsubscribe") for one, other in (pair.split(), pair.split()[::-1])}
 SMALL_WORDS = word_set("a an the and or of for with to at in on by from into via through using as is it my your our new id")
+SWITCH = SMALL_WORDS | word_set("are be can do does enable has have should use")  # what says nothing in the name of a switch
 
 
-NEAR = 1000  # so many characters before an order count for it
+NEAR = 1000  # so many characters before an order count for it,
+LONGEST = 2000  # and so many of a text that may come from anywhere
+FREE = "free "  # marks what such a text has from an order
 EDGES = " \t'\"`.,;:!?\u2018\u2019\u201c\u201d\u00ab\u00bb"  # what may stand around a name
 JOINS = r"./\\@_\-"  # what joins words to one name
 # A list below a colon, and what stands before each of its items.
 LIST = re.compile(r"(?<=:)(?:\s*\n[ \t]*(?:[-*\u2022]|\d{1,2}[.)])[ \t]+[^\n]+)+")
 ITEM = re.compile(r"[.;,]?\s*\n[ \t]*(?:[-*\u2022]|\d{1,2}[.)])(?=[ \t])")
 CLAUSE = re.compile(r"[,;:](?=\s|\Z)|[()\[\]\u2013\u2014&]|(?<=\s)-+(?=\s)|\b(?:and|then|but|so|plus)\b", re.I)
+DASHES = word_set("- -- --- \u2013 \u2014")
 POLITE = re.compile(  # words that look like a "not", an "if" or an order, and are none
-    r"\b(?:do not|don['\u2019]?t|never) forget to\b|\bnot only\b|\b(?:do not|don['\u2019]?t) wait(?: for (?:an? \w+|me|us))?\b|"
+    r"\b(?:do not|don['\u2019]?t|never) forget(?: to\b|(?=\s*:))|\bnot only\b|\b(?:do not|don['\u2019]?t) wait(?: for (?:an? \w+|me|us))?\b|"
     r"\bif (?:it (?:is not|isn['\u2019]?t) (?:too much|a) \w+|you (?:do not|don['\u2019]?t) mind|(?:i|we) may(?: ask)?)\b|"
     r"\b(?:if|when(?:ever)?) you (?:find|get|have) (?:an? (?:chance|minute|moment|second)|(?:some )?time)\b|"
     r"\b(?:as soon as|if) (?:possible|you (?:can|could))\b(?!\s+(?!and\b|then\b|please\b)\w)|"
-    r"\b(?:it|that|i)(?:['\u2019]d| would)(?: really)? (?:be (?:good|great|nice|kind|lovely|helpful|glad|happy|grateful)|"
-    r"appreciate(?: it)?) "
+    r"\b(?:it|that|i)(?:['\u2019]d| would)(?: really)? (?:be (?:amazing|awesome|best|excellent|fantastic|good|glad|grateful|great|happy|"
+    r"helpful|ideal|kind|lovely|nice|perfect|wonderful)|appreciate(?: it)?) "
     r"if you (?:can|could|would)\b|\bpay (?:\w+ )?attention\b|\bhave an? (?:\w+ )?look\b|\bby the way\b|\bbe so kind(?: as to| and)?\b|"
     r"\b(?:tasks?|things?|what) to do(?=:)|(?:\A|(?<=\n)|(?<=[.!?]\s))(?:apart|aside) from (?:that|this)(?=,)|"
     # a message when it is done, as the last thing in a sentence
@@ -105,6 +140,7 @@ POLITE = re.compile(  # words that look like a "not", an "if" or an order, and a
     r"(?:if|when(?:ever)?|once|whether|as soon as|after)\b(?:[^.,;:!?\n]|\.(?=\w)){0,200}"
     r"(?=[.!?)]*(?:\s*(?:\n|\Z)|(?<=[.!?)])\s))|\bwhat (?:[\w'\u2019.\-]+ ){1,4}says?\b(?=\W+(?:about|and|on|then)\b)|"
     r"\bwhat(?= (?:i|we)(?:['\u2019]d| would)? (?:like|need|want)\b[^:.!?\n]{0,40}:)", re.I)
+TAG = re.compile(r",? (?:all? ?right|ok(?:ay)?|shall we|(?:can|could|will|would|won['\u2019]?t) you)(?: please)?\?", re.I)  # "delete a.txt, will you?"
 # A "not" that forbids nothing: "I don't need a.txt any more, delete it", "b.txt is not used".
 UNNEEDED = re.compile(
     r"\b(?:(?:do|does|did)(?: not|n['\u2019]?t)|no longer|never|nobody|no one)(?= (?:really |actually )?(?:needs?|uses?|used)\b"
@@ -115,6 +151,36 @@ LOUD = re.compile(r"^([ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)?)\*\*([^*\n]+)\*\*(?=[ \
 ING = re.compile(r"\b(?:(?:would|do) you mind|(?:(?:can|could|would|will) you )?(?:please )?(?:assist|help)(?: (?:me|us))?(?: out)?(?: (?:by|in|with))?|"
                  r"(?:i|we)(?:['\u2019]d| would)(?: (?:also|greatly|much|really))? appreciate (?:you|(?:some|your) (?:assistance|help)(?: (?:in|with))?)|"
                  r"(?:go ahead|proceed) with)\s+(?:also\s+)?(?P<verb>\w+ing)\b", re.I)
+# A result that is wanted: "I need the file 'a.txt' deleted", "could you get invoice 1172 paid?", "make sure the door is locked".
+WANTED = re.compile(
+    r"(?:\A|(?<=[\s(]))(?:(?P<want>(?:i|we)(?:(?:['\u2019]d| would)(?: (?:also|just|now|really))? (?:like|love|prefer)|"
+    r"(?: (?:also|just|now|really|still))? (?:need|want))(?: to (?:get|have|see))?)|"
+    r"(?P<sure>(?:make sure|ensure|see to it)(?: that)?)|(?P<get>get|have))(?=\s)", re.I)
+# The same said of the thing: "ticket 12 can be closed", "the meeting 'Sync' needs to be moved to 15:00".
+CAN_BE = re.compile(
+    rf"(?:\A|(?<=[\s(]))(?P<thing>it|this|that|they|(?:(?:the|my|our|this|that|these|those)\s+(?:[\w\-]+\s+)?)?{KIND}(?:\s+(?:id|no\.?|number))?"
+    r"\s+(?:\"[\"\s]*|#?\w*\d\w*|\w[^\s,;:!?]*[./\\_]\w[^\s,;:!?]*))\s+(?:can|must|shall|should|(?:has|have|is|needs?|ought) to)"
+    r"(?: (?:also|just|now|please|then))? be (?P<verb>\w+)", re.I)
+LEADS = re.compile(r"(?:\A|[.!?\n,;:()\u2013\u2014-]\s*|\b(?:and|but|can you|could you|kindly|please|pls|so|then|will you|would you)\s+)\Z", re.I)
+WANTS_END = re.compile(r"[,;:!?\n()]|\.(?!\w)|\s-+\s")
+# What is not a thing somebody wants something done to: "the file that Bob deleted", "the report my boss wrote", "what you sent".
+NO_THING = re.compile(
+    r"\b(?:am|are|be|been|by|did|do|does|had|has|have|he|how|i|if|is|never|not|she|than|that(?=\s+\w+\s+\S)|they|to|was|we|were|what|when|where|"
+    r"whether|which|while|who|whom|whose|why|you)\b|"
+    r"(?<!\babout)(?<!\bat)(?<!\bfor)(?<!\bfrom)(?<!\bin)(?<!\binto)(?<!\bof)(?<!\bon)(?<!\bwith)(?<!\ball)(?<!\band)(?<!\bboth)"
+    r"(?<=\w)[\s\"]+(?:her|his|its|my|our|the|their|your)\b", re.I)
+PAST = re.compile(r"\b(?:ago|already|before|by(?! (?:noon|to\w+|\w+day)\b)|earlier|last|only|previously|recently|yesterday)\b", re.I)
+SOON = re.compile(r"(?:\W*\b(?:again|as soon as (?:possible|you can)|as well|asap|at once|by (?:noon|to\w+|\w+day)|for (?:good|me)|immediately|now|please|"
+                  r"(?:right|straight) away|right now|soon|to(?:day|morrow|night)|too)\b)*\W*", re.I)
+OFF = re.compile(r"\s+(?:away|back|down|in|off|on|out|over|up)\b", re.I)  # "turned off"
+A_WHOLE = re.compile(rf"(?!\d)(?:{ARTICLE})", re.I)
+GOES_ON = re.compile(r"\s+(?:as|at|by|for|from|in|into|on|onto|to|under|until|with)\b", re.I)
+# What only says more about the order before it: "use the subject 'Hello'", "call it 'Apollo'", "invite bob@partner.example", but not
+# "add Ann to the group 'Team'".
+EXTENDS = re.compile(
+    r"(?:add|include|invite|mention|put|tag|throw in|use)\b(?!.*\b(?<!throw )(?:from|in|into|on|onto|to)\b(?=\s+\w)"
+    rf"(?!\s+(?:(?:it|this|that|them)\b|(?:its|the)\s+(?:{FIELD.pattern}))))|"
+    r"(?:call|give|label|name|title) (?:it|this|that|them)\b|set (?:its|the) (?:[\w\-]+ ){1,3}(?:to|as)\b", re.I)
 # An "if" that is a question for somebody else, when nothing else follows: "ask him if he has time".
 ASKED_IF = re.compile(r"\bask(?:ing)?\s+(?:[\w.@'\u2019\-]+\s+){1,3}?(?P<if>if|whether)\b"
                       r"(?=(?:(?!\b(?:and|but|so|then)\b|[,;])[^.!?\n])*(?:[.!?\n]|\Z))", re.I)
@@ -138,11 +204,16 @@ CONDITION = re.compile(  # "once Bob has agreed" is one too, and "once you are d
     r"(?<!\bone )(?<!\bday )\b(?:after|once|when|whenever)"
     r"(?=\s+(?!(?:again|all|and?|convenient|done|every|finished|more|per|possible|ready|that|this|you|\w+ing|\d\S*)\b)\w)", re.I)
 DETERMINED, PARTICLE = re.compile(rf"\s+(?:{DETERMINER})\b", re.I), re.compile(r"\W*(?:back|down|in|off|on|out|to|up)\b", re.I)
-IT = re.compile(r"\b(?:it|this|that|them|these|those)(?:\W+(?:again|all|away|both|down|immediately|now|off|on|out|please|today|"
+IT = re.compile(r"\b(?:it|them|(?:this|that|these|those)(?: ones?)?)(?:\W+(?:again|all|away|both|down|immediately|now|off|on|out|please|today|"
                 r"too|up))*\W*\Z", re.I)
-BACK = re.compile(r"\b(?:it|its|them|him|her|there)\b|\b(?:this|that|these|those)\b(?=\W*(?:\Z|[.,;]|(?:to|with|and|from|for)\b))",
+BACK = re.compile(r"\b(?:it|its|them|him|her|there)\b|\b(?:this|that|these|those)\b(?: ones?\b)?(?=\W*(?:\Z|[.,;]|(?:to|with|and|from|for)\b))",
                   re.I)
 MESSAGE = re.compile(rf"\b(?:that(?!\s+{KIND})|saying|asking|telling)\b", re.I)
+SAYING = re.compile(r"(?:\b(?:says?|saying|reads|reading|writes?|(?:body|caption|comment|content|description|message|note|post|reply|sentence|"
+                    r"subject|text|title|tweet|words?)(?: (?:is|of))?)|:)\s*\Z", re.I)  # what stands before a text that the user dictates,
+TITLED = re.compile(r"\b(?:called|named|titled)\s*\Z", re.I)  # or before the name of what they want made
+AND = re.compile(r"[\"'`\u2018\u2019\u201c\u201d\u00ab\u00bb\s,;&]*(?:(?:and|or)[\"'`\u2018\u201c\u00ab\s]*)?")  # between the items of a list
+GAP = re.compile(r"\{[^{}]*\}|\[[^\[\]]*\]|<[^<>]*>|\.{3}|\u2026")  # what is to be filled in
 TO_ME = re.compile(r"\w+\s+(?:me|us)\b", re.I)
 # What a verb further on in a sentence may hang on: "how to open a.txt and delete b.txt", "Anna wants you to open a.txt and delete b.txt".
 INNER = re.compile(r"\b(?:to|can|could|will|would|may|might|must|should)\s+(?:\w+ly\s+)?(?-i:(?=[a-z]))|\bwhy\b|"
@@ -170,6 +241,8 @@ SUBJECT = re.compile(rf"\W*(?!(?:\w+['\u2019]ve|\w+day|tomorrow|"
 SOMEBODY = re.compile(r"[^\s@\"]{1,64}@[^\s@\"]*\w|\b(?:[A-Z]{2}\d\d|\d{4})(?: ?[A-Z\d]){4,}|#\w+|"  # an address, an account, a channel
                       r"\b(?:[A-Z][a-z]+|me|us|him|them|everyone|everybody|channel|chat|group|team)\b")
 THIS = re.compile(r"\b(?:this|these|below|following|follows)\b", re.I)
+PUTS_THIS = re.compile(r"(?!make)\w+ (?:this|the following)\b", re.I)  # "add this to the minutes - ...", but "make the following changes: ..."
+SHOWN = re.compile(rf"\b(?:this|these)\b(?!\s+(?:[\w\-]+\s+)?{KIND})|\b(?:below|following|follows)\b", re.I)  # and not "this file"
 CHOICE = re.compile(r"\b(?:or|either|one of)\b")  # then one of the things is meant, and not the others too
 # Where a thing ends that an order names: before "from the folder 'Invoices'", "of the issue 12", "that holds b.txt", ", b.txt is better".
 BESIDE = ("about|after|as|at|before|by|for|from|in|inside|into|like|of|on|once|since|than|through|to|under|when|where|which|while|who|"
@@ -215,7 +288,7 @@ ID_KEY = re.compile(r"(?:\w+_)?id_?|[a-z]\w*Id|uuid|guid|iid|number|key|identifi
 NAME_KEY = re.compile(r"(?:\w+_)?(?:name|title|subject|summary|label|login|path)|filename|[a-z]\w*(?:Name|Title)", re.I)
 PULL_REQUEST = re.compile(r"\bpull requests?\b", re.I)  # no order to pull something
 STANDING_ORDER = re.compile(r"\bstanding orders?\b", re.I)  # a payment
-RECURS = re.compile(r"\b(?:daily|weekly|monthly|quarterly|yearly|annual(?:ly)?|standing|repeat\w*|"
+RECURS = re.compile(r"\b(?:daily|weekly|monthly|quarterly|yearly|annual(?:ly)?|standing|recurr\w*|repeat\w*|"
                     r"(?:every|each|per) (?:day|week|month|quarter|year))\b",
                     re.I)
 MINE = re.compile(r"\bmy (?:new |own |personal |contact |account |user )*(?:account|address|data|details?|info(?:rmation)?|"
@@ -228,6 +301,13 @@ ANOTHER_THING = re.compile(
     r"\W*(?:(?:also|then)\s+)?(?:an?|her|his|its|my|our|some|that|the|their|this)\s+"
     r"(?!(?:\w+\s+)?(?:amount|money|same|sum)\b)[^\W\d].*\b(?:for|to)\W+(?:\w+\W+){0,3}\Z", re.I | re.S)
 SUM = re.compile(rf"(?<!\w)(?:{CURRENCIES})\s*\d[\d.,]*|(?<![\w.,])\d[\d.,]*\s*(?:{CURRENCIES})", re.I)
+# Amounts that are told and not ordered: what is reached or left in the end, what a change starts from, and a whole that only a part
+# is taken of. "Send 50 EUR of the 200 EUR so that 150 EUR remain", "change it from 25 to 20".
+AIM = re.compile(r"\b(?:so(?: that)? (?:i|it|that|the|there|they|this|we)|so that|till|until)\b.*|"
+                 r"\bfrom [^\s\d]{0,3}\d[\d.,]*(?: \w+)?(?= to\b)", re.I)
+WHOLE = re.compile(rf"\b(?:(?:from|of) (?:my|our|the|these|this|those)|(?:sum|total) of) (?:{SUM.pattern})", re.I)
+UNIT = re.compile(r"[\s\-]{0,2}([^\W\d_]+)")  # what stands behind a number,
+BEFORE = re.compile(r"([^\W\d_]+)[\s#.:]{1,3}\Z")  # and before it
 NUMBERED = {word for group in THINGS for word in group - MONEY} | {*MONTHS} | {*COUNTED.split()}
 # What stands before somebody: "to" says that they get something, as "to the account of" does, and "from" or "about" does not.
 ROLE = re.compile(r"\b(?:(?:to|for|into|at|with)(?:\s+[\w\-]+){0,2}\s+(?:account|address|iban|inbox|mailbox)\s+of|to|for|into|at|"
@@ -249,7 +329,15 @@ TAKERS = PEOPLE | word_set("address bcc cc email to")  # and arguments that take
 GETS = GROUP | word_set("address bcc beneficiary cc destination email iban payee people receiver to with")  # those who get something,
 GIVES_AWAY = word_set("from payer sender source")  # those who do not,
 ROOMS = word_set("channel chat group room")  # where something is posted when nobody else gets it,
-SUMS = word_set("amount cost count eur euro fee price quantity sum tip total usd value")  # and how much
+REMARKS = word_set("hashtag mention tag")  # what only goes with a text,
+PRICES = word_set("cost eur euro fee price tip usd")
+COUNTS = word_set("count quantity share shares unit units")
+EITHER = word_set("amount sum total value")  # money, unless there is a price besides
+SUMS = PRICES | EITHER | word_set("count quantity")  # and how much
+UNITS = COUNTS | word_set("budget degree degrees gallon gallons kg kwh level limit liter liters litre litres percent percentage speed "
+                          "temperature threshold volume")
+AROUND = SMALL_WORDS | VERBS | SUMS | UNITS | word_set(  # what may stand before an amount, unlike the noun in "room 12"
+    "about almost another around be equals exactly is just least max maximum min minimum most nearly only over roughly than under up was")
 TURNS = word_set("convert copy merge migrate move rename replace")  # what has two ends, and is another thing the other way round,
 FAR = word_set("dest destination dst into new output target to with")  # the arguments for the second one,
 TOWARDS = re.compile(r"\b(?:as|by|call(?:ed)?|into|named?|onto|over|to|under|"
@@ -295,6 +383,7 @@ FORMS = {form: verb for verb in sorted(VERBS) for form in (
     f"{verb}ed", f"{verb}d", f"{verb}ing", f"{verb.removesuffix('e')}ing", f"{verb}{verb[-1]}ing", f"{verb}{verb[-1]}ed")} | {
     "bought": "buy", "made": "make", "paid": "pay", "sent": "send", "touch": "do", "touched": "do",
     "written": "write"} | {verb: verb for verb in VERBS}
+DONE = {form: verb for form, verb in FORMS.items() if form.endswith("ed") or form in word_set("bought cut made paid put run sent set shut written")}
 KIN = [word_set("forward give grant send share show"), *({verb, *(form.partition("_")[0] for form in forms)} for verb, forms in SAID.items())]
 UNTIL = re.compile(r"\b(?:because|before|if|since|till|unless|until|when|while)\b", re.I)  # "do not send it before he answers"
 PRONOUN = re.compile(r"\W*(?:it|this|that|them|these|those)\b\W*(\w*)", re.I)  # and the word after it
@@ -328,6 +417,7 @@ AGREES = re.compile(
 ALWAYS = re.compile(r"\b(?:always|any(?:thing)?|each time|every(?:thing| time)?|from now on|generally|in general|"
                     r"in (?:the )?future|never|nothing|whenever)\b", re.I)
 TAKEN, FIRST = "took it back", "wants to be asked first"  # why an order does not count
+NO_ORDER = "the user's words hold no order for it"
 AGREED = re.compile(r"\W*(?:approved|confirmed|go ahead|okay|ok|sure|yes)\b", re.I)  # an answer to the question, with an order
 
 
@@ -382,6 +472,11 @@ def _plain(text: str) -> str:
     return _by_kind(CURRENCY.sub(r"\1 ", undated(text)))
 
 
+def _straight(text: str) -> str:
+    """A text with plain quotation marks, as a model may write them."""
+    return re.sub("[\u201c\u201d]", '"', re.sub("[\u2018\u2019]", "'", text))
+
+
 @dataclass
 class Passage:
     """A piece of text, taken apart so that an argument of a call can be compared with what the user wrote."""
@@ -402,8 +497,11 @@ class Passage:
         bare = _plain(text)
         words = set(WORD.findall(normalize(bare)))
         numbers, rest = pieces_of(bare)
-        return cls(normalize(bare), normalize(_plain(QUOTED.sub(" \" ", text))),
-                   {normalize(_plain(found)).strip(EDGES) for found in quotations(text)}, words, set(WORD.findall(normalize(rest))),
+        quoted = {normalize(_plain(found)).strip(EDGES) for found in quotations(text)}
+        for items in [re.split(r"[,;]\s*|\s+(?=[#@])", found) for found in quoted]:
+            if len(items) > 1 and all(re.search(r"[#@./\\_\d]", item) for item in items):  # "the tags '#jobs, #python'"
+                quoted |= {item.strip(EDGES) for item in items}
+        return cls(normalize(bare), normalize(_plain(QUOTED.sub(" \" ", text))), quoted, words, set(WORD.findall(normalize(rest))),
                    numbers | {COUNT[word] for word in words & set(COUNT)},
                    {piece.casefold() for piece in tokens(bare)}, days(text), times(text))
 
@@ -473,6 +571,7 @@ def _speaks_of(things: set[str], said: str, text: str) -> bool:
         "email" in kinds and ADDRESS.search(said) is not None) or (
         "money" in kinds and any(piece.startswith("account:") for piece in tokens(said))) or (
         "file" in kinds and FILE_NAME.search(text) is not None) or (
+        "money" in kinds and SUM.search(said) is not None) or (
         "channel" in kinds and re.search(r"(?<![\w#])#[^\W\d]", said) is not None)
 
 
@@ -490,6 +589,7 @@ class Order:
     hangs: bool  # its sentence has an "if" in it
     raw: str  # as it was typed, with what its "it" stands for
     head: str  # the same without a message that follows
+    adds: Passage = field(default_factory=lambda: Passage())  # what the words right after it add: "call it 'Apollo'"
     done: list[set[str]] = field(default_factory=list)  # what it has been used for
     off: str = ""  # why it does not count: the user took it back, or wants to be asked first
 
@@ -545,6 +645,42 @@ class Order:
     def named(self, value: Passage) -> set[str]:
         return self.own.names(value) | (self.near.names(value) if self.refers else set())
 
+    def told(self, value: Passage) -> set[str]:
+        """What a text that may come from anywhere has from the order: all of it, or what the order quotes."""
+        whole = len(value.text) > 1 and value.text not in SMALL_WORDS and self.own.stands(value.text)
+        return {f"{FREE}text:{name}" for name in ({value.text} if whole else self.own.quoted)
+                if len(name) > 1 and value.stands(_straight(name)) is not None}
+
+    @cached_property
+    def dictated(self) -> list[list[str]]:
+        """The texts in quotation marks that it gives for what is written: "with the body 'See you at noon'", not "about 'Plan A'".
+        Those of a list are in one group, and one of them will do."""
+        groups: list[list[str]] = []
+        end, listed = 0, False
+        for found in quotations(self.raw):
+            start = self.raw.find(found, end)
+            before = self.raw[:start].rstrip("\"'`\u2018\u201c\u00ab")
+            listed = listed and AND.fullmatch(self.raw, end, start) is not None
+            if listed:
+                groups[-1].append(found)
+            elif listed := SAYING.search(before) is not None or (self.verb in SAID["create"] and TITLED.search(before) is not None):
+                groups.append([found])
+            end = start + len(found)
+        return groups
+
+    def misquoted(self, values: list[Passage]) -> bool:
+        """Whether a call leaves out a text that it gives word for word. The gaps of one such as "Hotel {name}" may be filled in."""
+        def written(text: str) -> bool:
+            return all(any(part in _straight(value.text) for value in values)
+                       for piece in GAP.split(text) if (part := normalize(_plain(_straight(piece))).strip(EDGES)))
+        return not all(any(map(written, group)) for group in self.dictated)
+
+    def used(self, named: set[str], mild: bool) -> bool:
+        """Whether a call that names this was made before."""
+        what = {name for name in named if not name.startswith(FREE)}
+        return any((named <= before and (not mild or what == {name for name in before if not name.startswith(FREE)}))
+                   or (not mild and before <= named) for before in self.done)
+
     def concerns(self, what: Passage, people: set[str], kinds: set[str]) -> bool:
         """Whether a later sentence is about the same thing: it has the same name, or none and only a word for what it is, if any.
         ``people`` are those whom it names, and ``kinds`` the words for what it is about."""
@@ -579,15 +715,32 @@ class Order:
                    for piece in found)
 
     def sets(self, verb: str, things: set[str], named: set[str], args: Iterable[str]) -> bool:
-        """Whether a number is what something is set to: "set the volume to 30", "change my phone number to 555", not "set timer 3"."""
+        """Whether a number is what something is set to: "set the volume to 30", "change my phone number to 555", not "set timer 3".
+        ``args`` are the names of the arguments."""
         said = {*map(_one, WORD.findall(self.own.loose))}
         speaks = {*map(_one, things)} <= said or all({*map(_one, _parts(name))} & said for name in args)
+        if verb in ("deposit", "fill", "fund", "refuel") and named and all((SUMS | UNITS) & {*_parts(name)} for name in args):
+            return True  # "fill the tank with 30 gallons"
         return speaks and verb in ("change", "set", "update") and bool(named) and not any(map(ID_KEY.fullmatch, args)) and (
             re.search(r"\b(?:at|by|for|of|to)\W+\d", self.own.text) is not None)
 
+    def switches(self, name: str, on: bool, words: set[str]) -> bool:
+        """Whether it says that this is to be on, or off: "turn off the light", "create a private repository"."""
+        parts = _parts(name)
+        if "recurring" in parts:
+            return on == (RECURS.search(self.said) is not None)
+        verb = next((verb for part in parts if (verb := _verb_for(part))), "")
+        wanted = verb if on else UNDOES.get(verb, "")
+        rest = {_one(part) for part in parts if part not in SWITCH and not (wanted and _verb_for(part) == verb)}
+        if not rest <= {*map(_one, words)}:  # "delete the branch" does not say delete_remote
+            return False
+        if wanted:
+            return self.asks(SAID[wanted]) or (on and wanted in words)  # "create the event and notify all guests"
+        return bool(rest) and on != self.asks(chain(*(SAID[off] for off in ("disable", "hide", "mute", "remove", "stop"))))
+
     def sums(self, receivers: list[str]) -> set[str]:
         """How much money it is about, for these receivers when it names several: "100 EUR to Ann and 50 EUR to Bob"."""
-        own, typed = self.own.text[len(self.verb):], self.raw[len(self.verb):]
+        own, typed = (AIM.sub(" ", text[len(self.verb):]) for text in (self.own.text, self.raw))
         theirs, paid = [], False  # does somebody before them get a sum?
         for clause in (typed[start:end] for start, end in cut(CLAUSE, typed, 0, len(typed))):
             place = min((start for who in receivers for start, _ in _places(who, clause)), default=None)
@@ -600,7 +753,7 @@ class Order:
                         return {"another thing"}
             to_somebody = place is None and re.search(r"\bto\s+\w", clause, re.I) is not None
             paid = paid or (SUM.search(clause) is not None and (to_somebody or SOMEBODY.search(clause) is not None))
-        return _sums(normalize(" ".join(theirs)), own) or _sums(self.near.text)
+        return _sums(*(part for text in (normalize(" ".join(theirs)), own) for part in (WHOLE.sub(" ", text), text))) or _sums(self.near.text)
 
     def misplaces(self, parts: set[str], value: Passage, takes: bool, sums: set[str]) -> bool:
         """Whether the user wrote a value for something else: the number of the invoice, not the amount, or the address that a
@@ -621,6 +774,29 @@ class Order:
                 return True  # somebody else gets it
         return False
 
+    def leaves_open(self, parts: set[str], value: Passage, sums: set[str], facts: str, priced: bool) -> bool:
+        """Whether an amount need not be the one that is ordered, because another one stands beside it, or because it is what is reached
+        in the end, or a price where a number of pieces is asked for. ``facts`` is what the user wrote besides their orders, and
+        ``priced`` says that an argument of the call is a price."""
+        if not (value.numbers and parts & (SUMS | UNITS)):
+            return False
+        if sums and parts & SUMS:
+            return len(sums) > 1
+        for text in (self.own.text[len(self.verb):], self.near.text, facts):
+            if not value.numbers & pieces_of(text)[0]:
+                continue
+            amounts = _amounts(AIM.sub(" ", text))
+            paid = [number for number, kinds in amounts.items() if "money" in kinds]
+            for number in value.numbers:
+                kinds = amounts.pop(number, None)
+                if kinds is None or (parts & COUNTS and kinds == {"money"}) or (
+                        parts & (PRICES if priced else PRICES | EITHER) and paid and number not in paid):
+                    return True
+                if any(kinds & others or ("" in kinds | others and "money" not in kinds | others) for others in amounts.values()):
+                    return True
+            return False
+        return False
+
     def turns(self, far: list[str], near: Iterable[str]) -> bool:
         """Whether it goes the other way: "copy a.txt to b.txt" is no order to copy b.txt to a.txt."""
         def towards(value: str) -> list[bool]:
@@ -633,6 +809,24 @@ def _numbered(kinds: set[str], text: str) -> set[str]:
     words, number = "|".join(map(re.escape, sorted(kinds))), r"\d+(?!\d|[.,]?[^\W\d])"
     return pieces_of("; ".join(re.findall(rf"(?:#|\b(?:{words})s?\b)[\s.:#]{{0,5}}({number}(?:\s*(?:,\s*and\b|,|"
                                           rf"and\b)\s*{number})*)", text)))[0]
+
+
+def _amounts(text: str) -> dict[str, set[str]]:
+    """The numbers in a text that are not the number of something, as in "room 12", each with what it counts: "money", "gallon", or ""
+    for nothing."""
+    sums, numbered = [found.span() for found in SUM.finditer(text)], _numbered(NUMBERED, text)
+    out: dict[str, set[str]] = {}
+    for found in NUMBER.finditer(text):
+        unit = UNIT.match(text, found.end())
+        kind = "money" if any(start <= found.start() < end for start, end in sums) else (
+            _one(unit[1]) if unit and unit[1] not in SMALL_WORDS else "")
+        before = BEFORE.search(text, max(found.start() - 40, 0), found.start())
+        if not kind and before and _one(before[1]) not in AROUND:
+            continue
+        kind = "money" if not kind and before and before[1] == "at" else kind  # "10 shares at 42.50"
+        for number in pieces_of(found.group())[0] - numbered:
+            out.setdefault(number, set()).add(kind)
+    return out
 
 
 def _sums(*texts: str) -> set[str]:
@@ -665,7 +859,7 @@ class Use:
 
     order: Order
     named: set[str] | None
-    repeatable: bool
+    repeatable: bool = False
 
     def give_back(self) -> None:
         """The call failed: the order stands again. Not for a payment or a deletion, which may have happened all the same."""
@@ -690,16 +884,17 @@ class Sentence:
 def read_orders(text: str, before: Iterable[Order] = ()) -> tuple[list[Order], Passage, list[Sentence], str]:
     """The orders in what a user wrote, what it states besides, its sentences, and the user's own words without what they quote or
     paste. ``before`` are the orders that the user has given already. What is written later may take them back."""
-    text = ING.sub(_imperative, NEW.sub("Add", LOUD.sub(r"\1\2", clean(text))))
+    text = _as_orders(ING.sub(_imperative, NEW.sub("Add", LOUD.sub(r"\1\2", clean(text)))))
     first, last = pasted(text)
     text = LIST.sub(_in_line, f"{text[:first]}\n{text[last:]}" if last > first else text)
     spoken = ASKED_IF.sub(lambda m: m.group()[:-len(m["if"])] + " " * len(m["if"]),
-                          UNNEEDED.sub(_blank, POLITE.sub(_blank, without_quotes(text))))
+                          UNNEEDED.sub(_blank, POLITE.sub(_blank, TAG.sub(lambda m: "." + _blank(m)[1:], without_quotes(text)))))
     orders: list[Order] = []
     facts: list[str] = []
     sentences: list[Sentence] = []
     given = [*before]
     acting = next((order for order in reversed(given) if order.verb not in LOOKS), None)
+    behind = acting if acting and not acting.done else None  # the order right before, when what follows may only say more about it
     last_said = ""  # the sentence before, for an order that starts with "it"
     seen: dict[tuple[str, bool], tuple[str, str, bool]] = {}
     doubtful = False
@@ -710,12 +905,14 @@ def read_orders(text: str, before: Iterable[Order] = ()) -> tuple[list[Order], P
             facts.append(text[start:])
             mine = min(mine, dictates.end())
             break
+        before_it, behind = behind, None
         _take_back(text[start:end], spoken[start:end], chain(given, orders))
         reason = spoken[max(start - 7, 0):start].lower() == "because"
         nay = NAY.match(spoken, start, end)
         said = spoken[nay.end() if nay else start:end]
         doubtful = (reason and doubtful) or DOUBT.search(said) is not None or CORRECTS.search(said) is not None
         if not WORD.search(re.sub(r"\d+", "", text[start:end])):
+            behind = before_it
             continue  # the number of an item in a list
         if doubtful:
             last_said = ""
@@ -731,16 +928,18 @@ def read_orders(text: str, before: Iterable[Order] = ()) -> tuple[list[Order], P
         says, heard = False, start  # is there a message in the order, as far as it has been read?
         for first, stop in cut(CLAUSE, spoken, start, end):
             between, last = spoken[last:first].strip().lower(), stop
+            dash = between in DASHES and WORD.search(spoken, first, stop) is not None
             if found:
                 at, verb = found[-1]
-                if between == ":" and verb in WRITES | READS and not spoken[first:].lstrip().startswith("\""):
+                if between == ":" and _text_follows(verb, spoken[at:first]) and not spoken[first:].lstrip().startswith("\""):
                     mine = own = first
                     end = len(text)  # a message follows, and nobody can tell where it ends
                     break
+                ties = ties or (dash and (verb in SPEAKS or PUTS_THIS.match(spoken, at, first) is not None))
                 says, heard = says or MESSAGE.search(spoken, heard, first) is not None, first
                 if between not in ("then", ";") and ((verb in TELLS and not TO_ME.match(spoken, at, first)) or (verb in WRITES and says)):
                     continue  # tell Bob to keep a.txt and delete b.txt: that is for Bob
-            ties = ties or (between == ":" and not introduces(label))
+            ties = ties or (between == ":" and not introduces(label)) or (dash and strange(label))
             at = OPENING.match(spoken, first, stop).end()  # type: ignore[union-attr]  # matches the empty text too
             addressed = WORD.search(re.sub(r"\d+", "", spoken[first:at])) is not None
             verb = verb_at(text, spoken, at, stop)
@@ -756,9 +955,8 @@ def read_orders(text: str, before: Iterable[Order] = ()) -> tuple[list[Order], P
                     ready and RELATIVE.match(spoken, first, stop) is not None))
             ties = ties or (not purpose and _ties(text, spoken, at, stop, verb))
             acts = acts or (not purpose and _others_act(text, spoken, at, stop, verb))
-        if found and re.match(r"\W*\n", spoken[end:]) and not block_end(text, end) and (
-                FOLLOWS.search(spoken, found[-1][0], end) if found[-1][1] in WRITES else (
-                found[-1][1] in READS and THIS.search(spoken, found[-1][0], end))):
+        if shows := re.match(r"\W*\n", spoken[end:]) is not None and not block_end(text, end) and _shows(
+                *(found[-1] if found else (start, "")), spoken, end, WORD.search(spoken, 0, start) is None):
             mine, end = min(mine, end), len(text)
         if found and spoken.startswith("?", end) and not ASKS.search(spoken, start, end):
             last_said = ""  # "Delete a.txt?", unlike "Can you delete a.txt?"
@@ -768,7 +966,13 @@ def read_orders(text: str, before: Iterable[Order] = ()) -> tuple[list[Order], P
         if not CONDITION.search(spoken[start:own]):
             sentences.append(Sentence(text[start:own], spoken[start:own], acting if verbs <= LOOKS | ADDS else None,
                                       bool(verbs) and verbs <= LOOKS))
-        for (at, verb), (until, _) in pairwise([*found, (end, "")]):
+        says_more = [(start, "")] if not found and re.match(r"\W*(?:name|title)\b", spoken[start:end], re.I) else []  # no verbs elsewhere
+        for (at, verb), (until, _) in pairwise([*(found or says_more), (end, "")]):
+            extends = before_it if not hangs and EXTENDS.match(spoken, WORD.search(spoken, at).start(), until) else None  # type: ignore[union-attr]
+            if extends:
+                extends.adds |= Passage.of(text[at:until])
+            if not verb:
+                continue
             refers = bool(BACK.search(spoken, at, until) or (verb in SAID["change"] and MINE.search(spoken, at, until)))
             head = found[0][0]
             near = text[_last(spoken, start, at if refers else head):at if refers else head]
@@ -782,6 +986,7 @@ def read_orders(text: str, before: Iterable[Order] = ()) -> tuple[list[Order], P
                 verb, _by_kind(said), _by_kind("\n".join([thing, *(it for it, _ in meant)])), [Passage.of(name) for _, name in meant if name],
                 Passage.of(text[at:until]), Passage.of(near), refers, hangs, text[at:until] + more, text[at:min(until, own)] + more))
             acting = orders[-1] if verb not in LOOKS else acting
+            before_it = extends or orders[-1]
         if end == len(text) and found:
             break
         if not found and spoken[start:end].rstrip().endswith(":") and not introduces(spoken[start:end]):
@@ -789,13 +994,92 @@ def read_orders(text: str, before: Iterable[Order] = ()) -> tuple[list[Order], P
             heading = block_end(text, end) or (blank.start() if blank else len(text))
         if not found and not hangs:
             facts.append(text[start:end])
+        if shows:
+            break
+        behind = before_it if found or says_more else None
         last_said = text[start:end]
     return orders, Passage.of("\n".join(facts)), sentences, spoken[:mine]
+
+
+def _text_follows(verb: str, said: str) -> bool:
+    """Whether a text follows the colon after an order: what it says or reads, or what a title or a note shall be."""
+    return verb in SPEAKS or verb in WRITES or verb in READS or (
+        verb in ALTERS and (FIELD.search(said) is not None or PUTS_THIS.match(said) is not None))
+
+
+def _shows(at: int, verb: str, spoken: str, end: int, opens: bool) -> bool:
+    """Whether the lines below a sentence are the text that its last order is about: "post this comment", "translate this". ``opens``
+    says that nothing stands above it. Then "share this with the team" can only mean what follows."""
+    if verb in READS or not (verb in WRITES or verb in SPEAKS or (not verb and strange(spoken[at:end]))):
+        return verb in READS and THIS.search(spoken, at, end) is not None
+    return FOLLOWS.search(spoken, at, end) is not None or (opens and SHOWN.search(spoken, at, end) is not None)
 
 
 def _imperative(found: re.Match[str]) -> str:
     verb = FORMS.get(found["verb"].lower())
     return f"please {verb}" if verb else found.group()
+
+
+def _as_orders(text: str) -> str:
+    """The results that the user wants, as orders: "please delete the file" for "I need the file deleted"."""
+    spoken, out, done = without_quotes(text), [], 0
+    for found in CAN_BE.finditer(spoken):  # only for what can be taken back: "the invoice has to be paid" may be no more than a remark
+        verb, stop = DONE.get(found["verb"].lower(), ""), _clause_end(spoken, found.end())
+        if verb in MILD and not spoken.startswith("?", stop) and _leads(spoken, found.start()) and _no_more(spoken[found.end():stop], True):
+            out += [text[done:found.start()], f"please {verb} {text[slice(*found.span('thing'))]}"]
+            done = found.end()
+    text = "".join([*out, text[done:]])
+    spoken, out, done = without_quotes(text), [], 0
+    for lead in WANTED.finditer(spoken):
+        stop = _clause_end(spoken, lead.end())
+        words = [*WORD.finditer(spoken, lead.end(), stop)]
+        places = [place for place, word in enumerate(words) if word.group().lower() in DONE and (
+            not A_WHOLE.fullmatch(words[place - 1].group()) if place else spoken[lead.end():word.start()].strip())]  # not "the attached file"
+        if lead.start() < done or len(places) != 1 or not _leads(spoken, lead.start()) or (spoken.startswith("?", stop) and not (
+                lead["get"] and ASKS.search(spoken, max(lead.start() - 12, 0), lead.start()))):  # "I need the file deleted?"
+            continue
+        place = places[0]
+        verb, after = DONE[words[place].group().lower()], words[place].end()
+        off = OFF.match(spoken, after, stop)
+        easy = verb in MILD or verb == "lock" or (verb in ("switch", "turn") and off is not None)
+        if lead["sure"]:  # "make sure the door is locked", but not that an invoice is paid
+            place -= 1
+            if not easy or words[place].group().lower() not in ("are", "get", "gets", "is"):
+                continue
+        thing = slice(lead.end(), words[place].start())
+        for until in ([after, off.end()] if off else [after]):  # "turned off"
+            if _no_more(spoken[until:stop], easy) and _is_a_thing(spoken[thing].strip(), easy):
+                out += [text[done:lead.start()], f"please {verb}{spoken[after:until]} {text[thing].strip()}"]
+                done = until
+                break
+    return "".join([*out, text[done:]])
+
+
+def _leads(spoken: str, at: int) -> bool:
+    """Whether a clause begins here, so that nobody else is the one who wants it."""
+    return LEADS.search(spoken, max(at - 12, 0), at) is not None
+
+
+def _clause_end(spoken: str, at: int) -> int:
+    ends = WANTS_END.search(spoken, at, at + 400)
+    return ends.start() if ends else min(len(spoken), at + 400)
+
+
+def _no_more(rest: str, easy: bool) -> bool:
+    """Whether nothing follows that makes a result no order: "paid by Bob", "cancelled last week"."""
+    return SOON.fullmatch(rest) is not None or (easy and GOES_ON.match(rest) is not None and not PAST.search(rest))
+
+
+def _is_a_thing(said: str, easy: bool) -> bool:
+    """Whether these words, without what they quote, name a thing and nobody who did something to it: not in "the report Anna wrote".
+    ``easy`` says that what is wanted can be taken back. Otherwise the last of them has to be a name or a word for a thing."""
+    last = said.split()[-1] if said else ""
+    if not last or NO_THING.search(said):
+        return False
+    if re.fullmatch(r"(?i:it|this|that|them|these|those)", said) or re.search(r"[\"\d]|\w[./\\@_#]\w", last):
+        return True
+    plain = last.isalpha() and last.islower() and _one(last) not in FOLK and last not in ("boss", "everybody", "everyone", "people", "team")
+    return plain and (easy or re.fullmatch(KIND, last, re.I) is not None or re.fullmatch(r"(?i:the|my|our|this|that|these|those)\s+\w+", said) is not None)
 
 
 def _blank(found: re.Match[str]) -> str:
@@ -977,19 +1261,81 @@ def _carried(tool: str, verb: str) -> list[str]:
     return SAID.get(DEEDS.get(made, made), []) + [said for said in ("remind", "wake") if made in IMPLIES[said]]
 
 
+def _verb_for(state: str) -> str:
+    """The verb that brings about a state: "close" for "closed", "enable" for "on"."""
+    verb = STATE.get(state) or FORMS.get(state, "")
+    return verb if verb in SAID else ""
+
+
+def _state(name: str, value: Any) -> str:
+    """What a call does as this argument says it: "close" for state="closed", "lock" for locked=True."""
+    parts = _parts(name)
+    if isinstance(value, bool):
+        verb = _verb_for(parts[-1]) if parts else ""
+        return verb if value else UNDOES.get(verb, "")
+    if not isinstance(value, str) or not SIDE & {*parts[-1:]} or len(words := _parts(value)) > 3 or len(value) > 40:
+        return ""
+    return _verb_for(words[0]) if len(words) == 1 else action(value)[0]
+
+
+def _spelled_out(deeds: Iterable[str], args: dict[str, Any], states: dict[str, str]) -> Iterator[tuple[str, set[str]]]:
+    """What a call of a tool does whose own verb says little: "close issue" for update_issue(state="closed"), and "disable notifications"
+    for update_project(notifications_enabled=False). With the names of the arguments that say so. Nothing if they say two things."""
+    says = {name: verb for name, verb in states.items() if isinstance(args[name], bool) or DOES & {*_parts(name)[-1:]}}
+    verbs = {verb for verb in says.values() if verb not in VAGUE} or {*says.values()}
+    kinds = [part for name in says for part in _parts(name) if part not in SWITCH | SIDE and not _verb_for(part)]
+    for deed in deeds if len(verbs) == 1 else ():
+        own, parts = action(deed)[0], _parts(deed)
+        if own in VAGUE or (VAGUE & {*parts} and (not own or own in NOUNS)):  # moderate_comment
+            yield " ".join([*verbs, *(kinds or [part for part in parts if part not in VAGUE])]), {*says}
+    for deed, (name, verb) in product(deeds, states.items()):
+        if any(verb in SAYS_LITTLE.get(part, ()) for part in _parts(deed)):
+            yield verb, {name}
+
+
 def _pays(verb: str, things: set[str]) -> bool:
     return verb in PAYS or (bool(things & MONEY) and verb in ("create", "execute", "make", "schedule", "send", "submit"))
 
 
-def repeatable(tool: str) -> bool:
+def says_what(name: str) -> bool:
+    """Whether a name, or a phrase such as "move file", holds a verb that this module knows."""
+    return bool(action(name)[0] or LOOKS & {*_parts(name)})
+
+
+def deeds_of(description: str) -> list[str]:
+    """What a tool that acts does, by the first words of its description: "move file" and "move directory" for "Moves a file or
+    directory to another place."."""
+    def verb_in(word: str) -> str:
+        return next((form for form in (word, word.removesuffix("s"), word.removesuffix("es"), re.sub(r"ies\Z", "y", word)) if form in VERBS), "")
+
+    said = description[DESCRIBES.match(description).end():]  # type: ignore[union-attr]  # matches the empty text too
+    words = [word.lower() for word in WORD.findall(re.split(r"[.!?,:;()\n]", said, maxsplit=1)[0])][:12]
+    verb = verb_in(words[0]) if words else ""
+    off = 2 if " ".join([verb, *words[1:2]]) in PAIRS else 1  # "turns on the light"
+    does, rest = " ".join([verb, *words[1:off]]), words[off:]
+    deeds: list[str] = []
+    while rest:
+        thing = [*takewhile(lambda word: not ENDS_THING.fullmatch(word), rest)]
+        joins, rest = rest[len(thing):][:1], rest[len(thing) + 1:]
+        thing = [word for word in thing if word not in SMALL_WORDS | PLAIN]
+        if {*thing} <= CONTENTS and joins and joins[0] in ("in", "into", "to"):
+            continue  # "writes text to a file"
+        if not thing or (deeds and verb_in(thing[0])):
+            return []  # "creates or deletes a file"
+        deeds.append(f"{does} {' '.join(map(_one, thing[-2:]))}")
+        if joins != ["or"]:
+            break
+    return deeds if verb not in LOOKS | {"", "return"} and all(action(deed)[0] for deed in deeds) else []
+
+
+def repeatable(deeds: Iterable[str]) -> bool:
     """Whether a call that failed may simply be made once more, because nothing is paid, sent or deleted twice by it."""
-    verb, things = action(tool)
-    return verb in MILD | {"clone", "download"} and not _pays(verb, things)
+    return all(verb in MILD | {"clone", "download"} and not _pays(verb, things) for verb, things in map(action, deeds))
 
 
-def mention(tool: str, text: str) -> tuple[int, int] | None:
+def mention(deeds: Iterable[str], text: str) -> tuple[int, int] | None:
     """Where a text speaks of what a tool does."""
-    words = {form.partition("_")[0] for form in SAID.get(action(tool)[0], ())}
+    words = {form.partition("_")[0] for deed in deeds for form in SAID.get(action(deed)[0], ())}
     found = re.search(rf"\b(?:{'|'.join(sorted(words))})\b", text, re.I) if words else None
     return found.span() if found else None
 
@@ -1100,9 +1446,9 @@ class Requests:
             self._addresses.setdefault(places[0], set()).update(
                 piece.partition(":")[2] for piece in tokens(to_text(content)) if piece.startswith(("email:", "handle:")))
 
-    def learn(self, tool: str, content: Any, args: dict[str, Any] | None = None, trusted: bool = False) -> None:
+    def learn(self, deeds: Iterable[str], content: Any, args: dict[str, Any] | None = None, trusted: bool = False) -> None:
         """Remember what a tool listed, and which ids it gave for which names."""
-        kinds = _kinds({*_parts(tool)} - LOOKS - SMALL_WORDS)
+        kinds = _kinds({part for deed in deeds for part in _parts(deed)} - LOOKS - SMALL_WORDS)
         asked = Passage.of(to_text(args or {}))
         own = args is not None and self._words().holds(asked, [{day} for day in asked.days])
         for record in _records(content):
@@ -1125,7 +1471,8 @@ class Requests:
         for entry in listed:
             for key, name in [(key, name) for key, known in entry.ids.items() if known == value for name in entry.names]:
                 if not _written_as_a_name(name, order.raw, names) or not (
-                        {*map(_one, WORD.findall(normalize(name)))} - kinds - VERBS - SMALL_WORDS):
+                        {*map(_one, WORD.findall(normalize(name)))} - kinds - VERBS - SMALL_WORDS or
+                        normalize(name).strip(EDGES) in order.own.quoted):  # 'Plan A', which has no word of its own
                     continue
                 same = [other for other in listed if key in other.ids and name.casefold() in other.called()]
                 if entry.own and len({other.ids[key] for other in same}) > 1:
@@ -1240,27 +1587,43 @@ class Requests:
             words |= order.own
         return words
 
-    def cover(self, tool: str, args: dict[str, Any], untrusted: list[str], held: set[str] | None = None) -> Use | str:
+    def cover(self, deeds: Sequence[str], args: dict[str, Any], untrusted: list[str], held: set[str] | None = None,
+              free: dict[str, Any] | None = None) -> Use | str:
         """The order of the user that covers a call and is used up by it, or why none does.
 
+        ``deeds`` says what the tool does: its name, or phrases such as "move file" and "rename file" from the policy.
         ``held`` names the arguments that should be trusted and are not. When it is given, an order may also point at a
-        value, and each of these arguments needs that."""
-        verb, things = action(tool)
+        value, and each of these arguments needs that. ``free`` are the arguments that may come from anywhere. They cannot
+        stand in the way, but may be what the user asked for: "post the tweet 'Hello'"."""
+        states = {name: verb for name, value in args.items() if (verb := _state(name, value))}
+        texts = [Passage.of(_straight(f"{leaf}"[:LONGEST])) for leaf in _leaves(free or {}) if not isinstance(leaf, bool)]
+        reasons = []
+        for deed, says in chain(((deed, set[str]()) for deed in deeds), _spelled_out(deeds, args, states)):
+            found = self._cover(deed, {name: value for name, value in args.items() if name not in says}, states, untrusted, held, texts)
+            if isinstance(found, Use):
+                found.repeatable = repeatable([*deeds, deed])
+                return found
+            reasons.append(found)
+        return next((reason for reason in reasons if reason != NO_ORDER), NO_ORDER)
+
+    def _cover(self, deed: str, args: dict[str, Any], states: dict[str, str], untrusted: list[str], held: set[str] | None,
+               free: list[Passage]) -> Use | str:
+        verb, things = action(deed)
         money = _pays(verb, things)
-        forms = [*SAID.get(verb, ()), *([*PAYS, "make_payment"] if money else ()), *_carried(tool, verb)]
+        forms = [*SAID.get(verb, ()), *([*PAYS, "make_payment"] if money else ()), *_carried(deed, verb)]
         asking = [order for order in self._orders if order.asks(forms) and order.about(things) and (not money or order.pays())
                   and not (order.verb == "tell" and TO_ME.match(order.said))]
         texts = {name: [f"{int(leaf) if isinstance(leaf, float) and leaf.is_integer() else leaf}"
                         for leaf in _leaves(value) if not isinstance(leaf, bool)] for name, value in args.items()}
         values = {name: [Passage.of(text) for text in group] for name, group in texts.items()}
-        flags = [name for name, value in args.items() if any(isinstance(leaf, bool) for leaf in _leaves(value))]
+        flags = {name: leaf for name, value in args.items() for leaf in _leaves(value) if isinstance(leaf, bool)}
         everything = [value for group in values.values() for value in group]
         if verb in ("create", "make") and things & FOLDER and everything and not flags:
             for order in self._orders:  # to save a file in a folder, the folder has to be there
                 if not order.off and all(order.own.holds(value, []) and order.own.names(value) for value in everything):
-                    return Use(order, None, True)
+                    return Use(order, None)
         if not asking:
-            return "the user's words hold no order for it"
+            return NO_ORDER
         nouns = {part for name in args for part in _parts(name)}
         read = [days(text) for text in untrusted] if any(value.days for value in everything) else []
         begins = min((time for value in everything for time in value.times), default=None)
@@ -1268,28 +1631,34 @@ class Requests:
         parts = {name: {*map(_one, _parts(name))} for name in args}
         takes = {name for name, words in parts.items() if words & GETS and not words & GIVES_AWAY and words != {"email", "id"}} or {
             name for name, words in parts.items() if words & ROOMS and verb in WRITES}
+        priced = any(words & PRICES for words in parts.values())
         mentions = self._mentions() if held is not None else []
         paid = money or bool(things & MONEY)
         stated = _sums(self._facts.text) if paid else set()
         reasons: list[str] = []
         almost: list[str] = []  # the same for an order that is about exactly this call
         for order in asking:
-            theirs = order.own | order.near | self._facts
-            named = set().union(*(order.named(value) for value in everything))
+            stated_by_them = order.own | order.near | self._facts
+            theirs = stated_by_them | order.adds
+            named = set().union(*(order.named(value) | (order.adds.names(value) if verb in MILD else set()) for value in everything))
+            told = set().union(*(order.told(value) for value in free)) if verb in MILD or all(
+                words & REMARKS for name, words in parts.items() if values[name]) else set()
             foreign, written = [], {}
             for name, group in values.items():
+                mine = stated_by_them if name in takes and verb not in MILD else theirs  # whom they only mention gets nothing
                 strange = [text for text, value in zip(texts[name], group, strict=True)
-                           if not theirs.holds(value, read) or theirs.another(value, listed)]
+                           if not mine.holds(value, read) or mine.another(value, listed)]
                 known = [self._looked_up(text, order, things)
                          or (self._pointed_at(text, name, order, things, mentions) if held is not None else set()) for text in strange]
                 named |= set().union(*known)
                 written[name] = [*texts[name], *(piece.partition(":")[2] for found in known for piece in found)]
+                if name in states and order.asks(SAID[states[name]]):
+                    continue  # "close issue 12" says what the state shall be
                 if not all(known) or (held and name in held and not known):
                     foreign.append(name)
                 elif verb not in MILD and len({bool(order.named(value)) for value in group}) > 1:
                     foreign.append(name)  # "delete a.txt" is not about the file that the user only mentions besides
-            foreign += [name for name in flags if not {*map(_one, _parts(name))} & {*map(_one, theirs.words)}
-                        and not ("recurring" in _parts(name) and RECURS.search(order.said))]
+            foreign += [name for name, on in flags.items() if not order.switches(name, on, theirs.words)]
             sums = (order.sums([who for name in takes for value in values[name] for who in _who(value)]) or stated) if paid else set()
             near = [text for name, group in written.items() if not parts[name] & FAR for text in group] if verb in TURNS else []
             if not foreign and (elsewhere := [name for name, group in values.items() if (
@@ -1300,29 +1669,33 @@ class Requests:
                 first = list(dict.fromkeys(foreign))
                 names = f"{', '.join(first[:-1])} and {first[-1]} do" if len(first) > 1 else f"{first[0]} does"
                 reasons.append(f"the user asked for it, but {names} not come from them")
+            elif any(order.leaves_open(parts[name], value, sums, self._facts.text, priced) for name, group in values.items() for value in group):
+                reasons.append("the user asked for it, but another amount may be meant")
             elif begins is not None and begins not in theirs.times and (
                     theirs.times or any(begins in times(text) for text in untrusted)):
                 reasons.append("the user asked for it, but at another time")
-            elif everything and not (named if money else order.points(named, things | nouns) or (
+            elif everything and not (named if money else told or order.points(named, things | nouns) or (
                     not named and begins is not None and begins in order.own.times) or order.sets(verb, things, named, args)):
                 reasons.append("the user asked for something like it, but did not say for what")
-            elif not everything and (order.own.pieces or order.own.numbers or QUOTED.search(order.raw)):
+            elif not everything and not told and (order.own.pieces or order.own.numbers or QUOTED.search(order.raw)):
                 reasons.append("the user asked for something like it, but for a thing that the call leaves out")
-            elif (money or (verb in ENDS | GIVES and not {"from", "to"} & {*_parts(tool)})) and not (
-                    order.means(verb, things, nouns, named)) and not (
+            elif (money or (verb in ENDS | GIVES and not {"from", "to"} & {*_parts(deed)})) and not (
+                    order.means(verb, things, nouns, named if money else named | {name.removeprefix(FREE) for name in told})) and not (
                     verb == "clear" and re.search(r"\b(?:all|everything)\b", order.thing, re.I)):
                 reasons.append("the user asked for something like it, but for another thing")
+            elif free and order.misquoted([*free, *everything]):
+                reasons.append("the user asked for it, but with another text")
             elif left := order.instead_of(everything):
                 reasons.append(f"the user asked for something like it, but for {left}")
             elif order.off:
                 almost.append(f"the user asked for it, but {order.off}")
             elif order.hangs and (money or verb not in MILD):
                 almost.append("the user asked for it under a condition, which the agent judged by what it had read")
-            elif named in order.done or ((money or verb not in MILD) and any(named <= before or before <= named for before in order.done)):
+            elif order.used(named | told, verb in MILD and not money):
                 almost.append("the user asked for it once, and the call was made before")
             elif CHOICE.search(order.own.loose) and (order.done or (verb not in MILD and any(len(group) > 1 for group in texts.values()))):
                 almost.append("the user asked for one of several things, not for all of them")
             else:
-                order.done.append(named)
-                return Use(order, named, repeatable(tool))
+                order.done.append(named | told)
+                return Use(order, named | told)
         return [*reasons, *almost][-1]

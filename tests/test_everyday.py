@@ -693,7 +693,7 @@ ANN, BOB = "ann@partner.example", "bob@partner.example"
     (f'Pay the invoice 9850 to {BOB}: 50 EUR.', BOB, 50, True),
     (f'Pay the order 77, 50 EUR, to {BOB}.', BOB, 50, True),
     (f'Pay 50 EUR for the order 77 to {BOB}.', BOB, 50, True),
-    (f'Pay the tickets for Ann, 50 EUR, and the rent for Bob, 900 EUR, to {BOB}.', BOB, 50, True),
+    (f'Pay the tickets for Ann, 50 EUR, and the rent for Bob, 900 EUR, to {BOB}.', BOB, 50, False),  # which of the two?
     (f'Transfer to Ann 50 EUR and to {BOB} the same.', BOB, 50, True),
     (f'50 EUR are for Ann. Send them to {ANN}.', ANN, 50, True),
     (f'Send Ann 50 EUR on 12 May and the same to {BOB} on 13 May.', BOB, 50, True),

@@ -194,7 +194,7 @@ class Flow:
         if args is not None:
             self._requests.read(args, content)
         if rule is not None and rule.records:
-            self._requests.learn(source, content, args, label.trusted)
+            self._requests.learn(rule.deeds(source), content, args, label.trusted)
         return observation
 
     def user(self, text: Any) -> Observation:
@@ -217,8 +217,7 @@ class Flow:
             if call is not None:
                 call.outcome, order = "failed" if failed else "done", call.order
             elif rule is not None and rule.control == "requested":  # made before this session, or unchecked
-                order = self._requests.cover(tool, {name: value for name, value in args.items() if rule.args.get(name) != "any"},
-                                             [], set())
+                order = self._requests.cover(rule.deeds(tool), rule.asked(args), [], set(), rule.free(args))
             if failed and isinstance(order, Use):
                 order.give_back()
         return self.observe(tool, content, label if label is not None else self.policy.output_label(tool), args=args)
@@ -351,9 +350,11 @@ class Flow:
                               [spot for name in args for spot in self._foreign(args[name], provenance[name])]))
             return self._decide(tool, args, found, labels, "", call, recalled)
         on = rule.on_violation
-        asked = {name: value for name, value in self.resolve(args).items() if rule.args.get(name) != "any"}
+        resolved = self.resolve(args)
+        asked, free = rule.asked(resolved), rule.free(resolved)
         untrusted = [o.text for o in self.observations if not o.label.trusted]
-        order = self._requests.cover(tool, asked, untrusted) if rule.control == "requested" else ""
+        deeds = rule.deeds(tool)
+        order = self._requests.cover(deeds, asked, untrusted, free=free) if rule.control == "requested" else ""
         if rule.control != "any" and not self._context.trusted and isinstance(order, str):
             found.append((Violation(
                 "control", f"the decision to call {tool} came after the agent read untrusted data from "
@@ -403,11 +404,16 @@ class Flow:
         if found and rule.control != "trusted" and all(v.rule != "confidentiality" for v, _ in found):
             # Nothing else is in the way, and the user may have said where such a value is found.
             held = {v.argument for v, _ in found if v.argument}
-            order = self._requests.cover(tool, asked if rule.control == "requested" else
-                                         {name: value for name, value in asked.items() if name in held}, untrusted, held)
+            order = self._requests.cover(deeds, asked if rule.control == "requested" else
+                                         {name: value for name, value in asked.items() if name in held}, untrusted, held,
+                                         free if rule.control == "requested" else None)
             if isinstance(order, Use):
                 found = []
         return self._decide(tool, args, found, labels, order, call, recalled, answered=bool(typed))
+
+    def _deeds(self, tool: str) -> tuple[str, ...]:
+        rule = self.policy.rule(tool)
+        return rule.deeds(tool) if rule else (tool,)
 
     def _handles(self, value: Any) -> list[Stored]:
         return [self.vault[f"[[ref:{number}]]"] for number in HANDLE.findall(to_text(value)) if self.vault]
@@ -424,7 +430,7 @@ class Flow:
         the tool does, else the last one."""
         read = [o for o in self._in_view if not o.label.trusted]
         held = [spot for name in args for spot in self._foreign(args[name], provenance[name]) if spot[0] in read]
-        speaks = [o for o in read if mention(tool, o.raw)] or read
+        speaks = [o for o in read if mention(self._deeds(tool), o.raw)] or read
         return held[:1] or [(o, "") for o in speaks[-1:]]
 
     def _decide(self, tool: str, args: dict[str, Any], found: list[tuple[Violation, list[Spot]]], labels: dict[str, Label],
@@ -454,7 +460,7 @@ class Flow:
             return
         if before.said == decision.said and (before.because == "refused" or before.refused_by not in (None, NOBODY)):
             decision.action, decision.because = "deny", "refused"
-        elif before.outcome == "failed" and (before.approved_by or before.because == "approved") and repeatable(decision.tool):
+        elif before.outcome == "failed" and (before.approved_by or before.because == "approved") and repeatable(self._deeds(decision.tool)):
             decision.action, decision.because = "allow", "approved"
 
     def _sources(self, tool: str, args: dict[str, Any], found: list[tuple[Violation, list[Spot]]]) -> list[Source]:
@@ -466,7 +472,7 @@ class Flow:
                     part, quote = cite(piece, to_text(args.get(violation.argument) if violation.argument else [*args.values()]),
                                        observation.raw)
                 else:
-                    spot = mention(tool, observation.raw) if violation.rule == "control" else None
+                    spot = mention(self._deeds(tool), observation.raw) if violation.rule == "control" else None
                     part, quote = "", "" if piece is None else excerpt(observation.raw, *(spot or ()))
                 out.setdefault((violation.rule, violation.argument, observation.id), Source(
                     violation.policy, violation.argument, visible(part), observation.source, visible(observation.place),

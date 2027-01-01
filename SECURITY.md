@@ -45,7 +45,8 @@ These follow from how the library works. They are not vulnerabilities, and the [
 - **Short copies inside a longer text are not recognised**: keys under 16 characters, numbers under 11 digits, phrases under six words.
 - **It sees the arguments, not what a tool does with them.** A shell command that sends a file it opens itself, or an address that it puts together from variables, goes past the check.
 - **Whoever controls a page or an entry that the user's order points at controls the value**, such as the address on "her page". `"control": "trusted"` switches that off.
-- **A pasted text without any sign counts as the user's own.** Flow recognises such a text by quotation marks, by the header of a mail and by the words around it, in English. A program that knows what was pasted hands it over with `flow.tool_result("paste", text)`.
+- **A pasted text without any sign counts as the user's own.** Flow recognises such a text by quotation marks, code fences and tags, by the header of a mail and by the words around it, in English. A program that knows what was pasted hands it over with `flow.tool_result("paste", text)`.
+- **An argument that the policy marks `"any"` may hold anything**, the attacker's words included. Flow checks only that what the user dictated for it is there.
 - **The policy decides.** `brillq-flow audit` lists the paths that a policy leaves open.
 - **The log is a plain file.** Who can write to it can change it, and nothing in it proves that it is complete.
 

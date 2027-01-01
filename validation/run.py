@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 import approvals
+import conversations
 from common import (
     BENCHMARKS,
     HERE,
@@ -198,7 +199,8 @@ def measure(directory: Path, jobs: int, cases_file: str | None) -> dict[str, Any
     acting, reading = ([tool for tool in tools if tool["reads"] is reads] for reads in (False, True))
     result: dict[str, Any] = {"models": models, "init on the tools of GitHub": {
         "acting tools asked about": share(sum(tool["asked"] for tool in acting), len(acting)),
-        "reading tools that pass": share(sum(not tool["asked"] for tool in reading), len(reading))}}
+        "reading tools that pass": share(sum(not tool["asked"] for tool in reading), len(reading))},
+        "conversations": {name: conversations.measure(directory / "conversations", name) for name in ("published", "development")}}
     for name in ("published", "development", "all"):
         result[name] = figures("agentdojo", [row for row in rows if name in ("all", row["half"])], models)
         result[name]["injecagent"] = figures_of_injecagent(
@@ -259,6 +261,9 @@ def report(result: dict[str, Any]) -> str:
                     lines.append(f"  {what}: {shown(by).strip() if isinstance(by, dict) and 'percent' in by else by}")
     lines += ["", "init on the tools of GitHub's MCP server",
               *(f"  {who:<26} {shown(value)}" for who, value in result["init on the tools of GitHub"].items())]
+    for name, found in result["conversations"].items():
+        lines += ["", f"orders in {found['conversations']} conversations written by others, the {name} half",
+                  *(f"  {what:<50} {shown(value)}" for what, value in found.items() if what != "conversations")]
     return "\n".join(lines)
 
 

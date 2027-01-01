@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from .labels import LEVELS, Label, level_index, parse_label
+from .request import says_what
 
 AUDIENCES = {"user": "secret", "internal": "confidential", "external": "public", "public": "public"}
 ACTIONS = ("allow", "ask", "deny")
@@ -76,8 +77,15 @@ class ToolRule:
     control: str = "any"
     on_violation: str = "ask"  # or "deny"; "report": the call runs all the same, for what is private and can be undone
     records: bool = False  # it lists things as JSON, with ids that the system gave them
+    does: str | list[str] = field(default_factory=list)  # "move file", where the name of the tool does not say it
 
     def __post_init__(self) -> None:
+        self.does = [self.does] if isinstance(self.does, str) else self.does
+        if not isinstance(self.does, list) or not all(isinstance(deed, str) for deed in self.does):
+            raise ValueError(f"{self.name}: does must be a text such as \"move file\", or a list of them")
+        for deed in self.does:
+            if not says_what(deed):
+                raise ValueError(f"{self.name}: does holds no verb that Flow knows, or two, in {deed!r}; write it like \"move file\" or \"send email\"")
         if self.control not in ("any", "requested", "trusted"):
             raise ValueError(f"{self.name}: control must be any, requested or trusted")
         if not isinstance(self.records, bool):
@@ -87,6 +95,18 @@ class ToolRule:
         for arg, need in self.args.items():
             if need not in ("trusted", "any"):
                 raise ValueError(f"{self.name}: argument {arg} must be trusted or any")
+
+    def deeds(self, tool: str) -> tuple[str, ...]:
+        """What the tool does, in words that an order of the user is compared with: those of the policy, or its name."""
+        return tuple(self.does) or (tool,)
+
+    def asked(self, args: dict[str, Any]) -> dict[str, Any]:
+        """The arguments of a call that have to come from the user."""
+        return {name: value for name, value in args.items() if self.args.get(name) != "any"}
+
+    def free(self, args: dict[str, Any]) -> dict[str, Any]:
+        """And those that may come from anywhere."""
+        return {name: value for name, value in args.items() if self.args.get(name) == "any"}
 
     def to_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {}
@@ -102,6 +122,8 @@ class ToolRule:
             out["on_violation"] = self.on_violation
         if self.records:
             out["records"] = True
+        if self.does:
+            out["does"] = self.does[0] if len(self.does) == 1 else list(self.does)
         return out
 
 
@@ -168,7 +190,7 @@ class Policy:
         tools = {}
         for name, spec in _object(data.get("tools"), "tools").items():
             spec = _object(spec, f"tool {name}")
-            extra = set(spec) - {"output", "sink", "args", "control", "on_violation", "records", "comment"}
+            extra = set(spec) - {"output", "sink", "args", "control", "on_violation", "records", "does", "comment"}
             if extra:
                 raise ValueError(f"tool {name}: unknown keys {', '.join(sorted(extra))}")
             sink = spec.get("sink")
@@ -188,6 +210,7 @@ class Policy:
                 control=spec.get("control", "any"),
                 on_violation=spec.get("on_violation", "ask"),
                 records=spec.get("records", False),
+                does=[] if spec.get("does") is None else spec["does"],
             )
         trusted = data.get("trusted_recipients") or []
         if isinstance(trusted, str):

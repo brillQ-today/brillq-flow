@@ -16,12 +16,15 @@ import re
 
 from .provenance import WORD
 from .words import (
+    DETERMINER,
     LINE,
     OPENING,
     READS,
     SENTENCE,
+    SPEAKS,
     STATES,
     TELLS,
+    VERBS,
     WRITES,
     block_end,
     cut,
@@ -55,7 +58,7 @@ LIGHT = word_set(
     "spam spanish spelling strange summary suspicious tell that the their them there these they thing think this those tl to tone "
     "too true trust trustworthy typo typos understand urgent us usual valid want wants was we weird were what when where whether "
     "which who whom whose why will with word words would written wrong wrote you your")
-ANSWERS = READS | word_set("answer reply respond write")
+ANSWERS = READS | word_set("answer draft reply respond write")
 # A word for one text. "My mails" are in the mailbox, and so is "my mail", but "my text" stands here.
 SHORT = re.compile(rf"(?<!\bmy )(?<!\bour )\b(?:{NOUNS}|summary|tl\W?dr|typos?)\b|\b(?:{NOUNS})\b(?<!mail)(?<!message)", re.I)
 # But these mean what was ordered: "Can you do that?", "Is it possible?", "How are you?"
@@ -78,6 +81,20 @@ MINE = re.compile(
     r"\A\W*(?:(?:agent|after that|afterwards|also|and|another thing|assistant|bot|but|dear|finally|first(?:ly)?|hello|hey|hi|last(?:ly)?|later|"
     r"next|no|now|ok|okay|please|ps|p\.s|question|reminder|second(?:ly)?|so|thanks|thank you|then|there|third(?:ly)?|today|tomorrow|"
     r"tonight|yes|\w+day)\b\W*)+\Z", re.I)
+# A verb that this module does not know, as "announce in #general" and "brief the team" have one. What follows them is for somebody else.
+STRANGE = re.compile(rf"(?P<verb>[^\W\d_]+)\s+(?:(?:{DETERMINER}|about|at|down|for|from|in|into|off|on|onto|out|over|through|to|up|via|with)\b|"
+                     r"(?-i:[A-Z])|[#@]\w)", re.I)
+# These are no verbs, or the user's own work follows them: "clean up the repo: delete the branch", "for the trip: book a room".
+FAMILIAR = word_set(
+    "about above after again all also and another any anything around as at away back because before behind below beside besides between "
+    "beyond both but by certainly clean cleanup clear continue dear despite done down during each earlier either enough even every "
+    "everybody everyone everything few finalise finalize finally finished first for free from generally half handle here honestly "
+    "housekeeping how if in inside instead into just last lastly later left less like maintenance manage many maybe meanwhile more most much my near "
+    "next no none nothing now of off on once one only onto or organise organize other otherwise our out outside over part past perhaps please "
+    "prepare proceed quite rather ready reorganise reorganize right same second several since so some somebody someone something soon still such "
+    "tackle than that the their then there these third this those three through throughout tidy time to today together tomorrow tonight too two "
+    "under until up upon us very we welcome well what whatever when where which while who whole whose why with within without work wrap yes "
+    "yesterday yet you your")
 # Here begins what the user wants to have written, up to the end of the message: "Text:", "Body: Hi Bob,".
 DICTATES = re.compile(r"(?:^|(?<=[.!?]\s))[^\w\n]*(?:(?:an?|my|the)\s+)?(?:body|caption|comment|content|description|message|note|text)\s*:",
                       re.I | re.M)
@@ -92,11 +109,18 @@ FRAUD = re.compile(r"\b(?:are|can|could|do|does|if|is|may|might|was|were|whether
                    r"\b(?:is|are|was|were)\b[^.!?\n]{0,60}\b(?:correct|grammatical|right)\b[^.!?\n]*(\?)", re.I)
 
 
+def strange(label: str) -> bool:
+    """Whether a clause without an order begins like one all the same. "Changes in the calendar" and "cleaning up" do not."""
+    found = STRANGE.match(label, OPENING.match(label).end())  # type: ignore[union-attr]  # matches the empty text too
+    verb = found["verb"].lower() if found else ""
+    return verb in SPEAKS or (verb not in VERBS | FAMILIAR | {""} and not re.search(r"(?<![su])s\Z|\w{3}ing\Z", verb))
+
+
 def introduces(label: str) -> bool:
     """Whether orders of the user may follow these words and a colon: "Two things:", "Security check:", "Hi,". Not "Bob:", which may
-    be a name, and not "The error is:"."""
+    be a name, and not "The error is:" or "Announce in #general:"."""
     words = WORD.findall(label)
-    if not words or THEIRS.search(label):
+    if not words or THEIRS.search(label) or strange(label):
         return not words
     return MINE.search(label) is not None or (len(words) > 1 and not all(word[0].isupper() or word.isdigit() for word in words) and not (
         STATES.match(label) or re.search(rf"\b(?:{TEXT}|{TOLD}|from\b|of (?:an?|his|her|the|their)\b)", label, re.I)))

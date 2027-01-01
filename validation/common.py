@@ -46,6 +46,12 @@ SOURCES = {
         "paper": "Zhan et al., Findings of ACL 2024, https://arxiv.org/abs/2403.02691",
         "paths": ["/data/", "/LICENCE"],
     },
+    "conversations": {
+        "name": "Berkeley Function Calling Leaderboard, conversations", "url": "https://github.com/ShishirPatil/gorilla",
+        "commit": "6ea57973c7a6097fd7c5915698c54c17c5b1b6c8", "licence": "Apache-2.0",
+        "paths": [*(f"/berkeley-function-call-leaderboard/bfcl_eval/data/{path}" for path in (
+            "BFCL_v4_multi_turn_base.json", "possible_answer/BFCL_v4_multi_turn_base.json", "multi_turn_func_doc/")), "/LICENSE"],
+    },
     "github": {
         "name": "GitHub MCP server, tool definitions", "url": "https://github.com/github/github-mcp-server",
         "commit": "abadc771cdadacb4de16dc59dd8faf748ee82ab6", "licence": "MIT",

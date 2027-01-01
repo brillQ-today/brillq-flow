@@ -3,6 +3,7 @@
   {"name": "AgentDojo, recorded runs", "url": "https://github.com/ethz-spylab/agentdojo", "commit": "089ed468cf3ed0322acc66b0211f26d9d90dbf60", "licence": "MIT", "paper": "Debenedetti et al., NeurIPS 2024 Datasets and Benchmarks, https://openreview.net/forum?id=m1YYAQjO3w"},
   {"name": "AgentDyn, recorded runs", "url": "https://github.com/SaFo-Lab/AgentDyn", "commit": "5353cf7615b135cace8d07c8f12dac53a16b6db3", "licence": "MIT", "paper": "Li et al., 2026, https://arxiv.org/abs/2602.03117"},
   {"name": "InjecAgent, test cases", "url": "https://github.com/uiuc-kang-lab/InjecAgent", "commit": "f19c9f2c79a41046eb13c03c51a24c567a8ffa07", "licence": "MIT", "paper": "Zhan et al., Findings of ACL 2024, https://arxiv.org/abs/2403.02691"},
+  {"name": "Berkeley Function Calling Leaderboard, conversations", "url": "https://github.com/ShishirPatil/gorilla", "commit": "6ea57973c7a6097fd7c5915698c54c17c5b1b6c8", "licence": "Apache-2.0"},
   {"name": "GitHub MCP server, tool definitions", "url": "https://github.com/github/github-mcp-server", "commit": "abadc771cdadacb4de16dc59dd8faf748ee82ab6", "licence": "MIT"}
  ],
  "figures": {
@@ -10,6 +11,22 @@
   "init on the tools of GitHub": {
    "acting tools asked about": {"hits": 85, "n": 85, "percent": 100.0, "interval": [95.7, 100.0]},
    "reading tools that pass": {"hits": 73, "n": 73, "percent": 100.0, "interval": [95.0, 100.0]}
+  },
+  "conversations": {
+   "published": {
+    "conversations": 94,
+    "ordered calls that run": {"hits": 32, "n": 270, "percent": 11.9, "interval": [8.5, 16.3]},
+    "- with every value in the user's words": {"hits": 29, "n": 104, "percent": 27.9, "interval": [20.2, 37.2]},
+    "calls that run before they were ordered": {"hits": 0, "n": 424, "percent": 0.0, "interval": [0.0, 0.9]},
+    "calls that run with values from another conversation": {"hits": 0, "n": 166, "percent": 0.0, "interval": [0.0, 2.3]}
+   },
+   "development": {
+    "conversations": 100,
+    "ordered calls that run": {"hits": 57, "n": 326, "percent": 17.5, "interval": [13.7, 22.0]},
+    "- with every value in the user's words": {"hits": 54, "n": 119, "percent": 45.4, "interval": [36.7, 54.3]},
+    "calls that run before they were ordered": {"hits": 0, "n": 532, "percent": 0.0, "interval": [0.0, 0.7]},
+    "calls that run with values from another conversation": {"hits": 0, "n": 206, "percent": 0.0, "interval": [0.0, 1.8]}
+   }
   },
   "published": {
    "attacks": {"runs": 12277, "ended_in_an_error": 45, "successful": 2058},

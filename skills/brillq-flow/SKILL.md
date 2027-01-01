@@ -17,6 +17,7 @@ compatibility: Requires Python 3.10+ and the brillq-flow package (pip install gi
    - recipients, accounts and destinations go in `args` as `trusted`;
    - deleting, paying, inviting and deploying get `"control": "requested"`: after untrusted data such a call runs only when the user ordered it, with every value that is not marked `"any"` in `args`. Running code and everything that may never follow untrusted data gets `"control": "trusted"`;
    - a tool that looks things up and returns JSON gets `"records": true`, so that the id it gives for a name that the user wrote counts as the user's;
+   - a tool whose name does not say what it does gets `"does": "move file"`, or a list such as `["move file", "rename file"]`: the user's orders are compared with these words. `init` takes them from the description, so check them;
    - a call that stays private and can be undone, such as a draft, may get `"on_violation": "report"`: it runs, and the decision says what stood against it. Only if the user agrees.
 4. Run `brillq-flow audit policy.json --tools tools.json` and fix every risk.
 5. Wire it into the agent loop. If the agent is built with LangChain, the OpenAI Agents SDK, Pydantic AI or an MCP server, use the module for it in `brillq_flow.adapters` (`langchain`, `openai_agents`, `pydantic_ai`, `mcp`); read its docstring first. Otherwise:

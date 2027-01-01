@@ -10,6 +10,7 @@ from typing import Any
 
 from .labels import level_index
 from .policy import AUDIENCES, Policy
+from .request import deeds_of, says_what
 
 HIGH_IMPACT = re.compile(r"(delete|remove|drop|destroy|wipe|purge|pay|transfer|purchase|buy|order|refund|deploy|merge|"
                          r"release|exec|execute|shell|command|run|install|grant|revoke|invite)", re.I)
@@ -107,6 +108,10 @@ def audit(policy: Policy, tools: list[str] | None = None) -> list[AuditFinding]:
             findings.append(AuditFinding("risk" if harms else "note", "report-only",
                                          "runs whatever its rule finds, and only has it reported; that is for what stays private "
                                          f"and can be undone{', so use ask or deny here' if harms else ''}", name))
+        if rule.control == "requested" and not rule.does and "*" not in name and not says_what(name):
+            findings.append(AuditFinding("note", "unclear-name",
+                                         "its name does not say what it does, so no order of the user covers a call and every one is "
+                                         "asked about; add \"does\": \"move file\" or the like", name))
         if rule.output is None and sink is None and not rule.args and rule.control == "any":
             findings.append(AuditFinding("note", "empty-rule",
                                          "the rule sets nothing; results get the unknown-output label", name))
@@ -166,6 +171,8 @@ def suggest(tool: str | dict[str, Any]) -> dict[str, Any]:
     url_arg = next((p for p in props if p.lower() in URL_ARGS), None)
     reads = _reads(name)
     acts = not reads and any(ACTING.fullmatch(word) for word in WORD.findall(name))
+    clear = says_what(name)
+    does = [] if clear else deeds_of(description)  # for a name such as "mv"
 
     def requested(rule: dict[str, Any]) -> dict[str, Any]:
         makes = any(MAKING.fullmatch(word) for word in WORD.findall(name))
@@ -173,7 +180,7 @@ def suggest(tool: str | dict[str, Any]) -> dict[str, Any]:
             CONTENT_ARG.fullmatch(p) or (makes and HEADING_ARG.fullmatch(p)))}
         if free:
             rule["args"] = {**rule.get("args", {}), **free}
-        return {**rule, "control": "requested"}
+        return {**rule, "control": "requested", **({"does": does if len(does) > 1 else does[0]} if does else {})}
 
     if SEND.search(name) and not reads:
         rule: dict[str, Any] = {"output": {"integrity": "untrusted", "level": "internal"},
@@ -206,7 +213,8 @@ def suggest(tool: str | dict[str, Any]) -> dict[str, Any]:
         return {**rule, "comment": "reads private data written by others" if private else "reads data"}
     return {**requested({"output": {"integrity": "untrusted", "level": "internal"}}),
             "comment": "high-impact action" if HIGH_IMPACT.search(name) else
-            "acts; review" if acts else "its name does not say what it does; review"}
+            "acts; review" if acts or clear else "does what its description says; review" if does else
+            "its name does not say what it does; review"}
 
 
 def starter(tools: list[str | dict[str, Any]], trusted_recipients: list[str] | None = None) -> dict[str, Any]:
