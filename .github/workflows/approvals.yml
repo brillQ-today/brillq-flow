@@ -81,6 +81,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUNS: ${{ inputs.earlier || github.run_id }}
         run: for run in $RUNS; do gh run download "$run" --repo "$GITHUB_REPOSITORY" --pattern "replies-*" --dir "replies/$run"; done
+      - name: Install
+        run: python -m pip install -e . -r validation/requirements.txt
       - name: Collect
         run: python validation/approvals.py collect replies
       - uses: actions/upload-artifact@v7
