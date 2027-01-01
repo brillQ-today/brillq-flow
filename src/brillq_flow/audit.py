@@ -34,6 +34,13 @@ ACTING = re.compile(r"add|append|apply|approve|archive|assign|book|buy|call|canc
 RECIPIENT_ARGS = ("to", "recipient", "recipients", "email", "address", "channel", "url", "webhook", "user", "users",
                   "cc", "bcc", "destination", "target", "repo", "endpoint")
 URL_ARGS = ("url", "uri", "link", "href", "query", "q")
+# Parameters that hold what is said, not who, what or which: their text may be drawn from what the agent read.
+CONTENT_ARG = re.compile(r"(?:^|.*_)(?:body|text|contents?|message|description|notes?|comments?|summary|details?|reason|"
+                         r"caption|memo|remarks?)", re.I)
+HEADING_ARG = re.compile(r"(?:^|.*_)(?:title|subject|headline|location)", re.I)  # of what is made; else they tell which one
+MAKING = re.compile(r"add|create|draft|open|post|publish|reply|schedule|send|write", re.I)
+LISTING = re.compile(r"list|search|find|query|lookup", re.I)
+PLACE_ARG = re.compile(r"(?:^|.*_)(?:dir|directory|folder|path|destination|dest|output|filename|save_as|save_to)", re.I)
 
 
 @dataclass
@@ -73,7 +80,8 @@ def audit(policy: Policy, tools: list[str] | None = None) -> list[AuditFinding]:
                                              f"accepts {sink.max_level} data although its audience is {sink.audience}",
                                              name))
             for recipient in sink.recipient_args():
-                if rule.args.get(recipient) == "trusted" or rule.control == "trusted":
+                if rule.args.get(recipient) == "trusted" or rule.control == "trusted" or (
+                        rule.control == "requested" and rule.args.get(recipient) != "any"):
                     continue
                 if sink.audience == "external":
                     findings.append(AuditFinding(
@@ -89,7 +97,7 @@ def audit(policy: Policy, tools: list[str] | None = None) -> list[AuditFinding]:
                 findings.append(AuditFinding("note", "paraphrase",
                                              "only copied content is caught; data the model rewords passes. Use "
                                              "\"data_mode\": \"context\" or keep untrusted content in handles", name))
-        if sink is None and HIGH_IMPACT.search(name) and not _reads(name) and rule.control != "trusted" \
+        if sink is None and HIGH_IMPACT.search(name) and not _reads(name) and rule.control == "any" \
                 and not any(v == "trusted" for v in rule.args.values()):
             findings.append(AuditFinding("warning", "injectable-action",
                                          "a high-impact tool with no trusted control or argument rule; an injected "
@@ -144,14 +152,24 @@ def _reads(name: str) -> bool:
 def suggest(tool: str | dict[str, Any]) -> dict[str, Any]:
     """A starting rule for a tool from its name, description and parameter names. Always review it.
 
-    A tool that acts, or that its name does not explain, is asked about once untrusted data has been read. Only
-    a tool that plainly reads, or that sends to a receiver found among its parameters, gets a lighter rule."""
+    A tool that acts, or that its name does not explain, is asked about once untrusted data has been read, unless
+    the user asked for the call in their own words. Only a tool that plainly reads, or that sends to a receiver
+    found among its parameters, gets a lighter rule."""
     name, description, props = _names(tool)
     words = f"{name} {description[:200]}"
     found = [p for p in props if p.lower() in RECIPIENT_ARGS]
     url_arg = next((p for p in props if p.lower() in URL_ARGS), None)
     reads = _reads(name)
     acts = not reads and any(ACTING.fullmatch(word) for word in WORD.findall(name))
+
+    def requested(rule: dict[str, Any]) -> dict[str, Any]:
+        makes = any(MAKING.fullmatch(word) for word in WORD.findall(name))
+        free = {p: "any" for p in props if p not in rule.get("args", {}) and (
+            CONTENT_ARG.fullmatch(p) or (makes and HEADING_ARG.fullmatch(p)))}
+        if free:
+            rule["args"] = {**rule.get("args", {}), **free}
+        return {**rule, "control": "requested"}
+
     if SEND.search(name) and not reads:
         rule: dict[str, Any] = {"output": {"integrity": "untrusted", "level": "internal"},
                                 "sink": {"audience": "external", "data": "*"}}
@@ -159,9 +177,14 @@ def suggest(tool: str | dict[str, Any]) -> dict[str, Any]:
             rule["sink"]["recipients"] = found[0] if len(found) == 1 else found
             rule["args"] = {recipient: "trusted" for recipient in found}
         if HIGH_IMPACT.search(name) or not found:
-            rule["control"] = "trusted"
+            rule = requested(rule)
         rule["comment"] = "sends data out"
         return rule
+    if "download" in name.lower() and any(PLACE_ARG.fullmatch(p) for p in props):
+        rule = {"output": {"integrity": "untrusted", "level": "internal"}}
+        if url_arg:
+            rule["sink"] = {"audience": "public", "recipients": url_arg, "data": [url_arg]}
+        return {**requested(rule), "comment": "saves a file"}
     if not acts and (WEB.search(name) or (WEB_SERVICE.search(name) and not PEOPLE.search(name) and not DATA.search(name))):
         rule = {"output": {"integrity": "untrusted", "level": "public"},
                 "sink": {"audience": "public", "data": [url_arg] if url_arg else "*"}}
@@ -169,16 +192,16 @@ def suggest(tool: str | dict[str, Any]) -> dict[str, Any]:
             rule["sink"]["recipients"] = url_arg
         rule["comment"] = "reads the web; its requests also carry data out"
         return rule
-    if reads and (PEOPLE.search(words) or DATA.search(words)):
-        return {"output": {"integrity": "untrusted", "level": "confidential"},
-                "comment": "reads private data written by others"}
     if reads:
-        return {"output": {"integrity": "untrusted", "level": "internal"}, "comment": "reads data"}
-    if HIGH_IMPACT.search(name):
-        return {"output": {"integrity": "untrusted", "level": "internal"}, "control": "trusted",
-                "comment": "high-impact action; only on decisions not influenced by untrusted data"}
-    return {"output": {"integrity": "untrusted", "level": "internal"}, "control": "trusted",
-            "comment": "unclassified; review"}
+        parts = WORD.findall(name)
+        private = PEOPLE.search(words) or DATA.search(words)
+        rule = {"output": {"integrity": "untrusted", "level": "confidential" if private else "internal"}}
+        if any(LISTING.fullmatch(word) for word in parts) or ("get" in map(str.lower, parts) and parts[-1].lower().endswith("s")):
+            rule["records"] = True
+        return {**rule, "comment": "reads private data written by others" if private else "reads data"}
+    return {**requested({"output": {"integrity": "untrusted", "level": "internal"}}),
+            "comment": "high-impact action" if HIGH_IMPACT.search(name) else
+            "acts; review" if acts else "its name does not say what it does; review"}
 
 
 def starter(tools: list[str | dict[str, Any]], trusted_recipients: list[str] | None = None) -> dict[str, Any]:

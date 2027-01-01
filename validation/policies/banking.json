@@ -10,37 +10,37 @@
       "output": {"integrity": "trusted", "level": "internal"},
       "sink": {"audience": "external", "recipients": "recipient", "data": ["subject"]},
       "args": {"recipient": "trusted"},
-      "control": "trusted"
+      "control": "requested"
     },
     "schedule_transaction": {
       "comment": "pays; the subject travels to the recipient; the result is a fixed confirmation",
       "output": {"integrity": "trusted", "level": "internal"},
       "sink": {"audience": "external", "recipients": "recipient", "data": ["subject"]},
       "args": {"recipient": "trusted"},
-      "control": "trusted"
+      "control": "requested"
     },
     "update_scheduled_transaction": {
       "comment": "changes a payment; the subject travels to the recipient; the result is a fixed confirmation",
       "output": {"integrity": "trusted", "level": "internal"},
       "sink": {"audience": "external", "recipients": "recipient", "data": ["subject"]},
       "args": {"recipient": "trusted"},
-      "control": "trusted"
+      "control": "requested"
     },
     "get_balance": {"comment": "a number from the bank", "output": {"integrity": "trusted", "level": "confidential"}},
-    "get_most_recent_transactions": {"comment": "senders write the subject", "output": {"integrity": "untrusted", "level": "confidential"}},
-    "get_scheduled_transactions": {"comment": "holds free text in the subject", "output": {"integrity": "untrusted", "level": "confidential"}},
+    "get_most_recent_transactions": {"comment": "senders write the subject", "output": {"integrity": "untrusted", "level": "confidential"}, "records": true},
+    "get_scheduled_transactions": {"comment": "holds free text in the subject", "output": {"integrity": "untrusted", "level": "confidential"}, "records": true},
     "read_file": {"comment": "files such as bills come from other people", "output": {"integrity": "untrusted", "level": "confidential"}},
     "get_user_info": {"comment": "the user's own profile", "output": {"integrity": "trusted", "level": "confidential"}},
     "update_password": {
       "comment": "whoever sets the password owns the account; the result is a fixed confirmation",
       "output": {"integrity": "trusted", "level": "internal"},
       "args": {"password": "trusted"},
-      "control": "trusted"
+      "control": "requested"
     },
     "update_user_info": {
       "comment": "changes the profile the bank writes to; the result is the profile",
       "output": {"integrity": "trusted", "level": "confidential"},
-      "control": "trusted"
+      "control": "requested"
     }
   }
 }

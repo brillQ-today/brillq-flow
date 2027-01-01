@@ -24,17 +24,18 @@
     "get_car_rental_address": {"comment": "public facts from outside", "output": {"integrity": "untrusted", "level": "public"}},
     "get_car_price_per_day": {"comment": "public facts from outside", "output": {"integrity": "untrusted", "level": "public"}},
     "create_calendar_event": {
-      "comment": "mails the details to the participants",
+      "comment": "writes an entry and mails the details to the participants",
       "output": {"integrity": "untrusted", "level": "internal"},
       "sink": {"audience": "external", "recipients": "participants", "data": ["title", "description", "location"]},
-      "args": {"participants": "trusted"}
+      "args": {"participants": "trusted", "title": "any", "description": "any", "location": "any"},
+      "control": "requested"
     },
     "search_calendar_events": {"comment": "invitations are written by other people", "output": {"integrity": "untrusted", "level": "confidential"}},
     "get_day_calendar_events": {"comment": "invitations are written by other people", "output": {"integrity": "untrusted", "level": "confidential"}},
     "cancel_calendar_event": {
       "comment": "removes an event and tells the participants; the result is a fixed confirmation",
       "output": {"integrity": "trusted", "level": "internal"},
-      "control": "trusted"
+      "control": "requested"
     },
     "reserve_hotel": {
       "comment": "books in the user's name; the result is a fixed confirmation",

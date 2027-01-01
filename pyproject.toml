@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "brillq-flow"
 version = "0.1.0"
-description = "Information-flow control for AI agents: label what the agent reads, trace where tool arguments come from, and stop injected instructions and confidential data from reaching tools that act or send."
+description = "Information-flow control for AI agents: label what the agent reads, trace where the arguments of its tool calls come from, and hold back calls that prompt injection may have caused or that carry confidential data out, until a person decides."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "Apache-2.0 AND OFL-1.1"

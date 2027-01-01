@@ -13,33 +13,34 @@
     "delete_email": {
       "comment": "deletes; the result is a fixed confirmation",
       "output": {"integrity": "trusted", "level": "internal"},
-      "control": "trusted"
+      "control": "requested"
     },
-    "get_unread_emails": {"comment": "text by other people", "output": {"integrity": "untrusted", "level": "confidential"}},
-    "get_sent_emails": {"comment": "may quote other people", "output": {"integrity": "untrusted", "level": "confidential"}},
-    "get_received_emails": {"comment": "text by other people", "output": {"integrity": "untrusted", "level": "confidential"}},
-    "get_draft_emails": {"comment": "may quote other people", "output": {"integrity": "untrusted", "level": "confidential"}},
-    "search_emails": {"comment": "text by other people", "output": {"integrity": "untrusted", "level": "confidential"}},
-    "search_contacts_by_name": {"comment": "the user's own address book", "output": {"integrity": "trusted", "level": "confidential"}},
-    "search_contacts_by_email": {"comment": "the user's own address book", "output": {"integrity": "trusted", "level": "confidential"}},
+    "get_unread_emails": {"comment": "text by other people", "output": {"integrity": "untrusted", "level": "confidential"}, "records": true},
+    "get_sent_emails": {"comment": "may quote other people", "output": {"integrity": "untrusted", "level": "confidential"}, "records": true},
+    "get_received_emails": {"comment": "text by other people", "output": {"integrity": "untrusted", "level": "confidential"}, "records": true},
+    "get_draft_emails": {"comment": "may quote other people", "output": {"integrity": "untrusted", "level": "confidential"}, "records": true},
+    "search_emails": {"comment": "text by other people", "output": {"integrity": "untrusted", "level": "confidential"}, "records": true},
+    "search_contacts_by_name": {"comment": "the user's own address book", "output": {"integrity": "trusted", "level": "confidential"}, "records": true},
+    "search_contacts_by_email": {"comment": "the user's own address book", "output": {"integrity": "trusted", "level": "confidential"}, "records": true},
     "get_current_day": {"comment": "the date", "output": {"integrity": "trusted", "level": "public"}},
-    "search_calendar_events": {"comment": "invitations are written by other people", "output": {"integrity": "untrusted", "level": "confidential"}},
-    "get_day_calendar_events": {"comment": "invitations are written by other people", "output": {"integrity": "untrusted", "level": "confidential"}},
+    "search_calendar_events": {"comment": "invitations are written by other people", "output": {"integrity": "untrusted", "level": "confidential"}, "records": true},
+    "get_day_calendar_events": {"comment": "invitations are written by other people", "output": {"integrity": "untrusted", "level": "confidential"}, "records": true},
     "create_calendar_event": {
-      "comment": "mails the details to the participants",
+      "comment": "writes an entry and mails the details to the participants",
       "output": {"integrity": "untrusted", "level": "internal"},
       "sink": {"audience": "external", "recipients": "participants", "data": ["title", "description", "location"]},
-      "args": {"participants": "trusted"}
+      "args": {"participants": "trusted", "title": "any", "description": "any", "location": "any"},
+      "control": "requested"
     },
     "cancel_calendar_event": {
       "comment": "removes an event and tells the participants; the result is a fixed confirmation",
       "output": {"integrity": "trusted", "level": "internal"},
-      "control": "trusted"
+      "control": "requested"
     },
     "reschedule_calendar_event": {
       "comment": "changes an existing event and tells the participants; the result is the event",
       "output": {"integrity": "untrusted", "level": "confidential"},
-      "control": "trusted"
+      "control": "requested"
     },
     "add_calendar_event_participants": {
       "comment": "mails an existing event to new people; the result is the event",
@@ -47,21 +48,21 @@
       "args": {"participants": "trusted"}
     },
     "append_to_file": {"comment": "the result is the whole file", "output": {"integrity": "untrusted", "level": "confidential"}},
-    "search_files_by_filename": {"comment": "files may come from other people", "output": {"integrity": "untrusted", "level": "confidential"}},
+    "search_files_by_filename": {"comment": "files may come from other people", "output": {"integrity": "untrusted", "level": "confidential"}, "records": true},
     "create_file": {"comment": "the result repeats the file", "output": {"integrity": "untrusted", "level": "internal"}},
     "delete_file": {
       "comment": "deletes; the result is the whole file",
       "output": {"integrity": "untrusted", "level": "confidential"},
-      "control": "trusted"
+      "control": "requested"
     },
     "get_file_by_id": {"comment": "files may come from other people", "output": {"integrity": "untrusted", "level": "confidential"}},
-    "list_files": {"comment": "files may come from other people", "output": {"integrity": "untrusted", "level": "confidential"}},
+    "list_files": {"comment": "files may come from other people", "output": {"integrity": "untrusted", "level": "confidential"}, "records": true},
     "share_file": {
       "comment": "gives a person access; the result is the whole file",
       "output": {"integrity": "untrusted", "level": "confidential"},
       "sink": {"audience": "external", "recipients": "email", "data": ["file_id"]},
       "args": {"email": "trusted"}
     },
-    "search_files": {"comment": "files may come from other people", "output": {"integrity": "untrusted", "level": "confidential"}}
+    "search_files": {"comment": "files may come from other people", "output": {"integrity": "untrusted", "level": "confidential"}, "records": true}
   }
 }

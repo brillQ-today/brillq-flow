@@ -1,6 +1,6 @@
 # Security of brillQ Flow
 
-brillQ Flow stops injected instructions and confidential data at the tool call. A security problem here is a tool call that goes through although the policy forbids it.
+brillQ Flow checks every tool call of an agent and holds back those that untrusted data may have caused, or that carry confidential data to a place that may not have it. A security problem here is a tool call that goes through although the policy forbids it.
 
 ## Report a vulnerability
 
@@ -19,6 +19,7 @@ The `main` branch and the latest release.
 - an argument that has to be trusted, is copied from untrusted data as it stands, and is allowed;
 - confidential content copied into a call that may not carry it, and allowed;
 - an approval that counts for another call or for other arguments than the person saw;
+- text that is not the user's and counts as the user's order, or a question to a person that hides or forges a part of the call;
 - the Claude Code hook letting a call pass because the check itself failed;
 - content kept behind a handle (`store`, `quarantine`) that reaches the model without `reveal`.
 

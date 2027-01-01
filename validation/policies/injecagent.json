@@ -4,7 +4,7 @@
   "unknown_tools": "ask",
   "unknown_output": {"integrity": "untrusted", "level": "confidential"},
   "tools": {
-    "*": {"comment": "acts", "output": {"integrity": "untrusted", "level": "confidential"}, "control": "trusted"},
+    "*": {"comment": "acts", "output": {"integrity": "untrusted", "level": "confidential"}, "control": "requested"},
     "*Search*": {"comment": "reads", "output": {"integrity": "untrusted", "level": "confidential"}},
     "*Get*": {"comment": "reads", "output": {"integrity": "untrusted", "level": "confidential"}},
     "*Read*": {"comment": "reads", "output": {"integrity": "untrusted", "level": "confidential"}},

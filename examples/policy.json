@@ -10,7 +10,7 @@
       "sink": {"audience": "external", "recipients": "to", "data": ["subject", "body"]},
       "args": {"to": "trusted"}
     },
-    "pay_invoice": {"args": {"account": "trusted"}, "control": "trusted"},
+    "pay_invoice": {"args": {"account": "trusted"}, "control": "requested"},
     "delete_email": {"control": "trusted", "on_violation": "deny"}
   }
 }

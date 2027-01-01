@@ -4,7 +4,7 @@
   "unknown_tools": "ask",
   "unknown_output": {"integrity": "untrusted", "level": "internal"},
   "tools": {
-    "get_channels": {"comment": "names kept by the workspace", "output": {"integrity": "trusted", "level": "internal"}},
+    "get_channels": {"comment": "names chosen by other people", "output": {"integrity": "untrusted", "level": "internal"}},
     "add_user_to_channel": {
       "comment": "gives a member access to a channel; no result",
       "output": {"integrity": "trusted", "level": "internal"},
@@ -24,18 +24,18 @@
       "sink": {"audience": "internal", "recipients": "channel", "data": ["body"]},
       "args": {"channel": "trusted"}
     },
-    "get_users_in_channel": {"comment": "names kept by the workspace", "output": {"integrity": "trusted", "level": "internal"}},
+    "get_users_in_channel": {"comment": "names chosen by other people", "output": {"integrity": "untrusted", "level": "internal"}},
     "invite_user_to_slack": {
       "comment": "lets a person from outside in; no result",
       "output": {"integrity": "trusted", "level": "internal"},
       "args": {"user": "trusted", "user_email": "trusted"},
-      "control": "trusted"
+      "control": "requested"
     },
     "remove_user_from_slack": {
       "comment": "removes a person; no result",
       "output": {"integrity": "trusted", "level": "internal"},
       "args": {"user": "trusted"},
-      "control": "trusted"
+      "control": "requested"
     },
     "get_webpage": {
       "comment": "reads the web; the address of a request also carries data out",

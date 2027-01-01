@@ -1,1 +1,2 @@
-# The measurement needs brillq-flow itself, git and the Python standard library, nothing else.
+# The measurement needs brillq-flow itself, git, and PyYAML, which reads the records in the recorded runs.
+PyYAML

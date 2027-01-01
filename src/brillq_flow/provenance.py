@@ -346,6 +346,12 @@ class Provenance:
         return out
 
 
+def pieces_of(text: str) -> tuple[set[str], str]:
+    """Every number in a text, also the small ones that `tokens` leaves out, and the text without its pieces."""
+    numbers = {_number(match.group()) or re.sub(r"[^\d\-]", "", match.group()) for match in NUMBER.finditer(text)}
+    return numbers, _blank(text, [(start, end) for _, start, end in _scan(text)] + [m.span() for m in NUMBER.finditer(text)])
+
+
 def carries_secrets(piece: str) -> bool:
     """Whether a matched piece passes on content, not only a pointer: keys, account numbers, addresses,
     links, phrases, long numbers (cards, phones) and longer whole values do; paths, hosts and short numbers

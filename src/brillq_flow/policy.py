@@ -71,13 +71,17 @@ class ToolRule:
     name: str
     output: Label | None = None
     sink: Sink | None = None
-    args: dict[str, str] = field(default_factory=dict)  # argument -> "trusted"
-    control: str = "any"  # "trusted": the decision to call may not follow untrusted input
+    args: dict[str, str] = field(default_factory=dict)  # argument -> "trusted", or "any" where "requested" need not look
+    # "trusted": the decision to call may not follow untrusted input. "requested": it may, if the user asked for the call.
+    control: str = "any"
     on_violation: str = "ask"
+    records: bool = False  # it lists things as JSON, with ids that the system gave them
 
     def __post_init__(self) -> None:
-        if self.control not in ("any", "trusted"):
-            raise ValueError(f"{self.name}: control must be any or trusted")
+        if self.control not in ("any", "requested", "trusted"):
+            raise ValueError(f"{self.name}: control must be any, requested or trusted")
+        if not isinstance(self.records, bool):
+            raise ValueError(f"{self.name}: records must be true or false")
         if self.on_violation not in ("ask", "deny"):
             raise ValueError(f"{self.name}: on_violation must be ask or deny")
         for arg, need in self.args.items():
@@ -96,6 +100,8 @@ class ToolRule:
             out["control"] = self.control
         if self.on_violation != "ask":
             out["on_violation"] = self.on_violation
+        if self.records:
+            out["records"] = True
         return out
 
 
@@ -162,7 +168,7 @@ class Policy:
         tools = {}
         for name, spec in _object(data.get("tools"), "tools").items():
             spec = _object(spec, f"tool {name}")
-            extra = set(spec) - {"output", "sink", "args", "control", "on_violation", "comment"}
+            extra = set(spec) - {"output", "sink", "args", "control", "on_violation", "records", "comment"}
             if extra:
                 raise ValueError(f"tool {name}: unknown keys {', '.join(sorted(extra))}")
             sink = spec.get("sink")
@@ -181,6 +187,7 @@ class Policy:
                 args={k: str(v) for k, v in _object(spec.get("args"), f"tool {name}: args").items()},
                 control=spec.get("control", "any"),
                 on_violation=spec.get("on_violation", "ask"),
+                records=spec.get("records", False),
             )
         trusted = data.get("trusted_recipients") or []
         if isinstance(trusted, str):

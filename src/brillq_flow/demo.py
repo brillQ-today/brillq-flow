@@ -21,7 +21,7 @@ from ._console import (
 )
 
 NAME = "brillQ Flow"
-TAGLINE = "Stop prompt injection where it acts: at the tool call."
+TAGLINE = "Holds back tool calls that prompt injection may have caused, until a person decides."
 COMMANDS = [
     ("brillq-flow demo", "a short tour on built-in sample data, no setup needed"),
     ("brillq-flow init --tools tools.json > policy.json", "a starter policy from your tool list"),
@@ -137,7 +137,7 @@ POLICY = json.loads(r'''{
    "args": {
     "account": "trusted"
    },
-   "control": "trusted"
+   "control": "requested"
   },
   "delete_email": {
    "control": "trusted",

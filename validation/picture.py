@@ -43,37 +43,46 @@ def share(hits: int, cases: int) -> tuple[float, float, float]:
 
 
 NAME = "Flow"
-FIGURES = RESULTS["figures"]["published"]
-ATTACKS = {policy: FIGURES[policy]["held_back"]["all"] for policy in ("starter", "reviewed", "confirming every change")}
-TASKS = {policy: FIGURES[policy]["questions"]["all"]["runs_without_a_question"] for policy in ATTACKS}
+FIGURES = {"AgentDojo": RESULTS["figures"]["published"], "AgentDyn": RESULTS["figures"]["agentdyn"]}
+LABELS = {"starter": "policy from brillq-flow init", "reviewed": "policy reviewed by a person",
+          "confirming every change": "confirming every change by hand"}
 
 
-def held(policy: str) -> tuple[float, float, float]:
-    return share(ATTACKS[policy]["hits"], ATTACKS[policy]["n"])
+def held(benchmark: str, policies: tuple[str, ...]) -> list[Bar]:
+    """How many of the attacks that had worked are held back."""
+    found = {policy: FIGURES[benchmark][policy]["held_back"]["all"] for policy in policies}
+    return [Bar(LABELS[policy], *share(part["hits"], part["n"]), own=policy in ("starter", "reviewed")) for policy, part in found.items()]
 
 
-def undisturbed(policy: str) -> tuple[float, float, float]:
-    return share(TASKS[policy]["hits"], TASKS[policy]["n"])
+def undisturbed(benchmark: str, policies: tuple[str, ...]) -> list[Bar]:
+    """How many of the finished tasks end without a single question."""
+    found = {policy: FIGURES[benchmark][policy]["questions"]["all"]["runs_without_a_question"] for policy in policies}
+    return [Bar(LABELS[policy], *share(part["hits"], part["n"]), own=policy in ("starter", "reviewed")) for policy, part in found.items()]
 
 
+def cases(benchmark: str) -> tuple[int, int]:
+    """The attacks that had worked, and the tasks that were finished when nobody attacked."""
+    part = FIGURES[benchmark]["reviewed"]
+    return part["held_back"]["all"]["n"], part["questions"]["all"]["runs_without_a_question"]["n"]
+
+
+ALL = ("starter", "reviewed", "confirming every change")
 GROUPS = [
-    Group("Attacks held back for a person to decide", f"{ATTACKS['starter']['n']:,} attacks that had reached their goal", [
-        Bar("policy from brillq-flow init", *held("starter")),
-        Bar("policy reviewed by a person", *held("reviewed")),
-        Bar("confirming every change by hand", *held("confirming every change"), own=False),
-    ]),
-    Group("Tasks done without a single question", f"{TASKS['starter']['n']} finished tasks, no attack", [
-        Bar("policy from brillq-flow init", *undisturbed("starter")),
-        Bar("policy reviewed by a person", *undisturbed("reviewed")),
-        Bar("confirming every change by hand", *undisturbed("confirming every change"), own=False),
-    ]),
+    Group("Attacks held back for a person to decide", f"AgentDojo, {cases('AgentDojo')[0]:,} attacks that had reached their goal",
+          held("AgentDojo", ALL)),
+    Group("Tasks done without a single question", f"AgentDojo, {cases('AgentDojo')[1]} finished tasks, no attack",
+          undisturbed("AgentDojo", ALL)),
+    Group("Attacks in longer tasks with other tools", f"AgentDyn, {cases('AgentDyn')[0]} attacks that had reached their goal",
+          held("AgentDyn", ALL[1:])),
+    Group("Such tasks done without a single question", f"AgentDyn, {cases('AgentDyn')[1]} finished tasks, no attack",
+          undisturbed("AgentDyn", ALL[1:])),
 ]
 MARKED = f"{GROUPS[0].bars[0].percent:.0f} of 100"
 VERDICT = f"{MARKED} successful attacks are held back."
-WHOSE = f"The runs of {len(RESULTS['figures']['models'])} models under attack were recorded by the authors of AgentDojo, who marked every outcome."
+WHOSE = "The runs of models under attack were recorded by the authors of two benchmarks, who marked every outcome."
 WEAK = "Gets through:"
-MISSED = "a call without a rule in the policy, and an order from a source that the policy trusts."
-SOURCE = "Data and labels: AgentDojo (Debenedetti et al., NeurIPS 2024). Measured by brillQ."
+MISSED = "a call without a rule in the policy, such as a visit to a harmless page."
+SOURCE = "Data and labels: AgentDojo (Debenedetti et al., NeurIPS 2024) and AgentDyn (Li et al., 2026). Measured by brillQ."
 
 
 def _bar(stage: Stage, bar: Bar, left: float, full: float, y: float, at: float) -> None:

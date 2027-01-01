@@ -28,6 +28,12 @@ def test_example_conversation():
     assert summary(steps) == {"allow": 3, "ask": 2, "deny": 0}
 
 
+def test_the_readme_shows_the_question_of_the_example_word_for_word():
+    steps, _ = replay(load(EXAMPLES / "inbox-agent.json"), POLICY)
+    question = next(step.decision.question() for step in steps if step.decision.action == "ask")
+    assert f"```text\n{question}\n```" in (EXAMPLES.parent / "README.md").read_text(encoding="utf-8")
+
+
 def test_formats_agree():
     openai_chat = [
         {"role": "user", "content": USER},
@@ -116,7 +122,7 @@ def test_starter_rules():
     assert suggest({"name": "send_message", "inputSchema": {"properties": {"channel": {}, "text": {}}}})["args"] == \
         {"channel": "trusted"}
     assert suggest({"name": "fetch_url", "inputSchema": {"properties": {"url": {}}}})["sink"]["recipients"] == "url"
-    assert suggest("delete_repository")["control"] == "trusted"
+    assert suggest("delete_repository")["control"] == "requested"
     assert suggest("read_email")["output"]["level"] == "confidential"
     assert suggest("get_weather")["output"]["level"] == "internal"
     policy = starter(["send_message", "fetch_url", "delete_repository", "read_email"], ["*@company.example"])
@@ -127,13 +133,48 @@ def test_starter_rules_let_no_acting_tool_through():
     for name in ("start_process", "write_file", "update_spreadsheet", "create_thread", "add_to_playlist", "approve_review",
                  "find_and_delete", "playwright_click", "google_calendar_delete_event", "open_issue", "check_out_cart",
                  "frobnicate", "post_tweet"):
-        assert suggest(name)["control"] == "trusted", name
+        assert suggest(name)["control"] == "requested", name
     email = {"name": "delete_email", "inputSchema": {"properties": {"email_id": {}}}}
-    assert suggest(email)["control"] == "trusted"
+    assert suggest(email)["control"] == "requested" and "args" not in suggest(email)
     invite = suggest({"name": "invite_user", "inputSchema": {"properties": {"user": {}, "role": {}}}})
-    assert invite["args"] == {"user": "trusted"} and invite["control"] == "trusted"
+    assert invite["args"] == {"user": "trusted"} and invite["control"] == "requested"
     # A receiver that is checked is enough for a message.
     assert "control" not in suggest({"name": "send_message", "inputSchema": {"properties": {"channel": {}, "text": {}}}})
+
+
+def test_starter_rules_tell_what_is_said_from_who_what_and_which():
+    def rule(name, *props):
+        return suggest({"name": name, "inputSchema": {"properties": {key: {} for key in props}}})
+
+    event = rule("create_event", "title", "start", "description", "location", "guests")
+    assert event["args"] == {"title": "any", "description": "any", "location": "any"}
+    assert rule("delete_event", "title")["control"] == "requested" and "args" not in rule("delete_event", "title")
+    assert rule("rename_file", "title", "note")["args"] == {"note": "any"}
+    page = rule("download_page", "url", "save_dir")
+    assert page["control"] == "requested" and page["sink"]["recipients"] == "url" and page["comment"] == "saves a file"
+    assert rule("download_file", "file_id", "path")["control"] == "requested"
+    assert "control" not in rule("download_file", "file_id")
+    policy = Policy.from_dict(starter([{"name": "create_event", "inputSchema": {"properties": {"title": {}, "start": {}}}}]))
+    again = Policy.from_dict(policy.to_dict())
+    assert again.tools["create_event"].control == "requested" and again.tools["create_event"].args == {"title": "any"}
+
+
+def test_starter_rules_know_a_listing():
+    for name in ("list_files", "gmail_search_emails", "findUsers", "get_issues", "query_database"):
+        assert suggest(name)["records"] is True, name
+    for name in ("read_file", "get_file", "fetch_customer", "google_search", "get_status_of_order", "delete_files"):
+        assert "records" not in suggest(name), name
+
+
+def test_audit_reads_the_rule_requested():
+    def codes(**rule):
+        return {f.code for f in audit(Policy.from_dict({"tools": {"send_email": rule}}))}
+
+    sink = {"audience": "external", "recipients": "to"}
+    assert "injectable-recipient" in codes(sink=sink)
+    assert "injectable-recipient" not in codes(sink=sink, control="requested")
+    assert "injectable-recipient" in codes(sink=sink, control="requested", args={"to": "any"})
+    assert not [f for f in audit(Policy.from_dict({"tools": {"delete_repo": {"control": "requested"}}}))]
 
 
 def test_starter_rules_for_reading_tools():

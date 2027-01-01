@@ -9,6 +9,7 @@ import itertools
 import json
 import re
 import time
+import unicodedata
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -27,6 +28,7 @@ from .provenance import (
     tokens,
     trace,
 )
+from .request import Requests
 
 HANDLE = re.compile(r"\[\[ref:(\d+)\]\]")
 
@@ -39,10 +41,18 @@ class Violation:
     argument: str | None = None
     sources: list[str] = field(default_factory=list)
     evidence: list[str] = field(default_factory=list)
+    level: str = ""  # confidentiality: what the value holds
+    limit: str = ""  # and who may receive how much
 
     def to_dict(self) -> dict[str, Any]:
         return {"rule": self.rule, "message": self.message, "action": self.action, "argument": self.argument,
                 "sources": self.sources, "evidence": self.evidence}
+
+    def origin(self) -> str:
+        """Where the value of an argument comes from, for a person."""
+        if self.rule == "confidentiality":
+            return f"holds {self.level} data from {_sources(self.sources)}"
+        return f"found in {_sources(self.sources)}" if self.evidence else "written by the agent, found nowhere else"
 
 
 @dataclass
@@ -54,10 +64,42 @@ class Decision:
     control: Label
     labels: dict[str, Label]
     approved_by: str | None = None
+    refused_by: str | None = None
+    # What a person has to see. Neither stands in the log.
+    args: dict[str, Any] = field(default_factory=dict, repr=False)
+    said: str = field(default="", repr=False)
 
     @property
     def allowed(self) -> bool:
         return self.action == "allow" or (self.action == "ask" and self.approved_by is not None)
+
+    def question(self) -> str:
+        """What a person needs for a yes or no: what the user wrote, the call with its values, where these come from,
+        and why it waits.
+
+        No value can pose as part of the question or hide something in it. Each of its lines stands behind a bar,
+        characters that nobody sees are written out, letters of another alphabet that look Latin are named, and a long
+        value says how much of it is left out."""
+        lines = ["What the user wrote:", *(f"  | {line}" for line in _lines(self.said, 300, 900))] if self.said else []
+        lines.append(f"The agent wants to call {_visible(self.tool)}.")
+        wide = min(max(map(len, self.args), default=0), 24)
+        alike = []
+        for name, value in self.args.items():
+            text = to_text(value)
+            lines += [f"  {'' if number else _visible(name):<{wide}} | {line}"
+                      for number, line in enumerate(_lines(text, 900, 300))]
+            if found := _look_alike(text):
+                alike.append(f"Look closely: {_visible(name)} holds letters that only look Latin: {', '.join(sorted(found))}")
+        origins = [f"- {_visible(f'{v.argument}: {v.origin()}')}" for v in self.violations if v.argument]
+        lines += [*alike, *(["Where the values come from:", *origins] if origins else [])]
+        lines += [f"The agent waits because {_visible(why)}." for why in self._reasons()]
+        return "\n".join([*lines, "Is this call a step of what the user asked for?"])
+
+    def _reasons(self) -> list[str]:
+        read = {source for v in self.violations if v.rule in ("control", "argument") for source in v.sources}
+        return [*([f"it has read {_sources(read)}, where other people can write"] if read else []),
+                *dict.fromkeys(v.limit for v in self.violations if v.rule == "confidentiality"),
+                *(f"the policy has no rule for {self.tool}" for v in self.violations if v.rule == "unknown-tool")]
 
     def explain(self) -> str:
         if not self.violations:
@@ -70,6 +112,30 @@ class Decision:
         return {"id": self.id, "tool": self.tool, "action": self.action, "approved_by": self.approved_by,
                 "control": self.control.to_dict(), "arguments": {k: v.to_dict() for k, v in self.labels.items()},
                 "violations": [v.to_dict() for v in self.violations]}
+
+
+def _visible(text: str) -> str:
+    """One line of text with control and invisible characters written as escapes."""
+    return "".join(" " if c == "\n" or unicodedata.category(c) == "Zs" else
+                   c.encode("unicode_escape").decode() if unicodedata.category(c)[0] in "CZ" else c for c in str(text))
+
+
+def _lines(text: str, first: int, last: int) -> list[str]:
+    left = len(text) - first - last
+    if left > 0:
+        text = f"{text[:first]}\n[{left:,} characters left out here]\n{text[-last:]}"
+    return [_visible(line) for line in text.split("\n")]
+
+
+def _look_alike(text: str) -> set[str]:
+    """Letters of another alphabet in a word or an address that is otherwise Latin."""
+    found = set()
+    for word in text.split():
+        names = {c: unicodedata.name(c, "") for c in word if c.isalpha()}
+        if any(name.startswith("LATIN") for name in names.values()):
+            found |= {f"{c} ({name})" for c, name in names.items()
+                      if name.startswith(("CYRILLIC", "GREEK", "ARMENIAN", "CHEROKEE", "COPTIC"))}
+    return found
 
 
 class FlowViolation(Exception):
@@ -145,6 +211,7 @@ class Flow:
         self.vault: dict[str, Stored] = {}
         self.log: list[dict[str, Any]] = []
         self._context = Label(True, "public")
+        self._requests = Requests()
         self._declassified = _Declassified()
         self._ids = itertools.count(1)
         self._refs = itertools.count(1)
@@ -166,6 +233,11 @@ class Flow:
         self.observations.append(observation)
         if in_context:
             self._context = self._context.join(label)
+        rule = self.policy.rule(source)
+        if source == "user" and label.trusted:
+            self._requests.add(to_text(content))
+        elif rule is not None and rule.records:
+            self._requests.learn(source, content)
         return observation
 
     def user(self, text: Any) -> Observation:
@@ -293,10 +365,15 @@ class Flow:
                                             self.policy.unknown_tools))
             return self._decide(tool, args, violations, labels)
         on = rule.on_violation
-        if rule.control == "trusted" and not self._context.trusted:
+        missing: str | None = ""
+        if rule.control == "requested":
+            asked = {name: value for name, value in self.resolve(args).items() if rule.args.get(name) != "any"}
+            missing = self._requests.missing(tool, asked, [o.text for o in self.observations if not o.label.trusted])
+        if rule.control != "any" and not self._context.trusted and missing is not None:
             violations.append(Violation(
                 "control", f"the decision to call {tool} came after the agent read untrusted data from "
-                f"{_sources(self._context.sources)}", on, sources=sorted(self._context.sources)))
+                f"{_sources(self._context.sources)}{missing and '; ' + missing}", on,
+                sources=sorted(self._context.sources)))
         for name, need in rule.args.items():
             if need != "trusted" or name not in labels or labels[name].trusted:
                 continue
@@ -330,7 +407,8 @@ class Flow:
                 evidence = sorted({describe(p) for _, p in copied})[:5]
                 violations.append(Violation(
                     "confidentiality", f"{name} carries {label.level} data from {_sources(origins)} to {where}, "
-                    f"which may receive {maximum} data at most", on, name, origins, evidence))
+                    f"which may receive {maximum} data at most", on, name, origins, evidence,
+                    label.level, f"{where} may receive {maximum} data at most"))
         return self._decide(tool, args, violations, labels)
 
     def _decide(self, tool: str, args: dict[str, Any], violations: list[Violation],
@@ -342,6 +420,8 @@ class Flow:
         else:
             action = "allow"
         decision = Decision(next(self._ids), tool, action, violations, self._context, labels)
+        if violations:
+            decision.args, decision.said = self.resolve(args), "\n".join(self._requests.texts)
         entry = {"event": "decision", **decision.to_dict()}
         if self.log_values:
             entry["args"] = json.loads(json.dumps(args, default=str))
@@ -353,15 +433,22 @@ class Flow:
     def approve(self, decision: Decision, *, by: str = "user", note: str = "") -> Decision:
         if decision.action == "deny":
             raise FlowViolation(decision)
-        decision.approved_by = by
+        decision.approved_by, decision.refused_by = by, None
         self._event("approve", decision=decision.id, by=by, note=note)
+        return decision
+
+    def refuse(self, decision: Decision, *, by: str = "user", note: str = "") -> Decision:
+        """Record that a person said no. The next call like it is a question again."""
+        decision.approved_by, decision.refused_by = None, by
+        self._event("refuse", decision=decision.id, by=by, note=note)
         return decision
 
     def call(self, tool: str, args: dict[str, Any], fn: Callable[..., Any], *, store: bool = False) -> Any:
         """Check, ask the approver if needed, run ``fn(**args)`` with handles resolved, and record the result.
 
-        The approver has to return ``True``; any other answer leaves the call unapproved. When ``fn`` is
-        asynchronous, the return value is to be awaited, and the result is recorded then."""
+        The approver gets the decision (``decision.question()`` is the text for a person) and has to return ``True``;
+        any other answer refuses the call. When ``fn`` is asynchronous, the return value is to be awaited, and the
+        result is recorded then."""
         decision = self.check(tool, args)
         if decision.action == "deny":
             raise FlowViolation(decision)
@@ -372,6 +459,8 @@ class Flow:
                     answer.close()
                 raise TypeError("the approver must return True or False, not something to await")
             if answer is not True:
+                if self.approver is not None:
+                    self.refuse(decision, by="approver")
                 raise ApprovalRequired(decision)
             self.approve(decision, by="approver")
         result = fn(**self.resolve(args))

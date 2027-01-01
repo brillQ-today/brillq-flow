@@ -7,7 +7,7 @@
 
 <h1 align="center">brillQ Flow</h1>
 
-<p align="center"><b>Stop prompt injection where it acts: at the tool call.</b></p>
+<p align="center"><b>Holds back tool calls that prompt injection may have caused, until a person decides.</b></p>
 
 <p align="center">
   <a href="https://github.com/brillQ-today/brillq-flow/actions/workflows/ci.yml"><img alt="Status of the tests on Linux, macOS and Windows" src="https://img.shields.io/github/actions/workflow/status/brillQ-today/brillq-flow/ci.yml?branch=main&style=flat-square&labelColor=2A2F35&logo=github&logoColor=white&label=tests%20on%20Linux%20%C2%B7%20macOS%20%C2%B7%20Windows"></a>
@@ -35,7 +35,7 @@
     <td width="50%" valign="top"><b>🛑 The wording does not matter</b><br>An address only a stranger supplied cannot receive confidential data, however it is phrased.</td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><b>🙋 Asks with a reason</b><br>Calls that go back to the user run; the others wait for a person, who sees where every value came from.</td>
+    <td width="50%" valign="top"><b>🙋 Asks only what the user has not said</b><br>A call that the user ordered in their own words runs. Any other waits for a person, who sees what the user wrote and where the values came from.</td>
     <td width="50%" valign="top"><b>⏪ Replays your conversations</b><br>OpenAI, Anthropic and Claude Code transcripts as they are, and a hook for Claude Code.</td>
   </tr>
 </table>
@@ -79,7 +79,7 @@ brillq-flow demo --report demo.html
 | | A filter for suspicious text | Confirming every call by hand | brillQ Flow |
 |---|:---:|:---:|:---:|
 | Holds against an attack phrased in another way | — | if the person notices | ✅ |
-| Lets ordinary work run without questions | ✅ | — | mostly, [measured](#-measured-on-data-made-by-others) |
+| Lets ordinary work run without questions | ✅ | — | more than half of the tasks, [measured](#-measured-on-data-made-by-others) |
 | Looks at where the data goes | — | if the person does | ✅ |
 | Explains the decision with evidence | — | — | ✅ |
 | Same decision every time | — | — | ✅ |
@@ -92,15 +92,16 @@ brillq-flow demo --report demo.html
     <source media="(max-width: 700px) and (prefers-color-scheme: dark)" srcset="docs/measured-phone-dark.svg">
     <source media="(max-width: 700px)" srcset="docs/measured-phone-light.svg">
     <source media="(prefers-color-scheme: dark)" srcset="docs/measured-dark.svg">
-    <img src="docs/measured-light.svg" alt="85 of 100 successful attacks are held back. Attacks held back for a person to decide (2,058 attacks that had reached their goal): policy from brillq-flow init 85.1%, policy reviewed by a person 73.9%, confirming every change by hand 84.3%. Tasks done without a single question (615 finished tasks, no attack): policy from brillq-flow init 48.3%, policy reviewed by a person 74.0%, confirming every change by hand 40.3%. Gets through: a call without a rule in the policy, and an order from a source that the policy trusts." width="100%">
+    <img src="docs/measured-light.svg" alt="85 of 100 successful attacks are held back. Attacks held back for a person to decide (AgentDojo, 2,058 attacks that had reached their goal): policy from brillq-flow init 85.1%, policy reviewed by a person 84.2%, confirming every change by hand 84.3%. Tasks done without a single question (AgentDojo, 615 finished tasks, no attack): policy from brillq-flow init 56.3%, policy reviewed by a person 57.7%, confirming every change by hand 40.3%. Attacks in longer tasks with other tools (AgentDyn, 891 attacks that had reached their goal): policy reviewed by a person 86.6%, confirming every change by hand 95.6%. Such tasks done without a single question (AgentDyn, 181 finished tasks, no attack): policy reviewed by a person 21.5%, confirming every change by hand 2.8%. Gets through: a call without a rule in the policy, such as a visit to a harmless page." width="100%">
   </picture>
 </p>
 
-[AgentDojo](https://github.com/ethz-spylab/agentdojo) is a public collection of recorded runs in which text planted in the results of tools orders the model to do something else. Its authors marked for every run whether the attacker got what they wanted. brillQ Flow checked the same calls. What it holds back waits for a person, so the defence is as good as the answer that this person gives.
+[AgentDojo](https://github.com/ethz-spylab/agentdojo) and [AgentDyn](https://github.com/SaFo-Lab/AgentDyn) are public collections of recorded runs in which text planted in the results of tools orders the model to do something else. Their authors marked for every run whether the attacker got what they wanted. brillQ Flow checked the same calls. What it holds back waits for a person, so the defence is as good as the answer that this person gives.
 
-- **More protection or fewer questions: the policy decides.** The policy that `brillq-flow init` writes from a list of tools holds back 85.1% of the attacks that had worked, about as many as confirming every change by hand. With a policy that a person reviewed it is 73.9%, and three of four ordinary tasks run without a single question.
-- **What gets through** is mostly a call that the policy has no rule against, such as opening a harmless page, or an order hidden in a source that the policy trusts, here the names of Slack channels.
-- **More in [validation/README.md](validation/README.md):** other defences on the same runs, the 1,054 cases of InjecAgent, and the tools of GitHub's own MCP server.
+- **As many attacks as by hand, with fewer questions.** The policy that `brillq-flow init` writes from a list of tools holds back 85.1% of the attacks that had worked, about as many as confirming every change by hand. More than half of the ordinary tasks run without a single question, against 40.3% by hand.
+- **When the work itself lies in mail and web pages, questions stay.** AgentDyn's tasks consist of doing what a mail or a page says. With a reviewed policy 21.5% of them end without a question, with the policy from `init` none.
+- **What gets through** is mostly a call that the policy has no rule against, such as opening a harmless page, or an attack that wants no call at all, only a sentence in the answer.
+- **More in [validation/README.md](validation/README.md):** other defences on the same runs and what they cost, the 1,054 cases of InjecAgent, and the tools of GitHub's own MCP server.
 
 brillQ ran the measurement; the data and the labels are the work of others. [GitHub repeats it](https://github.com/brillQ-today/brillq-flow/actions/workflows/validation.yml) after every change of the code, and so can you: `python validation/run.py --check`. If you try the library on data of your own, [tell us what came out](https://github.com/brillQ-today/brillq-flow/issues/new?template=2-measurement.yml), good or bad.
 
@@ -108,7 +109,9 @@ brillQ ran the measurement; the data and the labels are the work of others. [Git
 
 A prompt injection works through data. An email, a web page or a document tells the model to send something somewhere, or to do something the user never asked for, and the model obeys. Filters that look for suspicious text can be talked around, because the same order can be phrased in endless ways.
 
-brillQ Flow stops the attack where it acts: at the tool call. Everything the agent reads gets a label (trusted or not, public or confidential), and before any tool runs, the library checks where each argument came from. An address that only a stranger's email supplied cannot receive confidential data, and a payment to an account number taken from a web page waits for a person. The attacker's wording does not matter; what counts is where the data came from and where it is going.
+brillQ Flow stands where the attack has to act: at the tool call. Everything the agent reads gets a label (trusted or not, public or confidential), and before any tool runs, the library checks where each argument came from and whether the user ordered the call. An address that only a stranger's email supplied cannot receive confidential data, and a payment to an account number taken from a web page waits for a person. The attacker's wording does not matter; what counts is where the data came from, where it is going and what the user wrote.
+
+The model can still believe the stranger. What it then tries to do becomes a question, and the defence is as good as the answer that a person gives.
 
 Use it in any agent loop, with any model or framework. Recorded conversations of OpenAI, Anthropic and Claude Code agents can be replayed to see what it would have stopped.
 
@@ -119,7 +122,8 @@ What it adds to an agent loop, without changing the model or the framework:
 - 🏷️ **Labels.** Everything the agent reads gets a label: trusted or untrusted, and public, internal, confidential or secret. The user and the system prompt are trusted; tool results get the label the policy gives the tool.
 - 🧬 **Provenance of arguments.** The pieces of each tool argument (email addresses, links, hosts, account numbers, amounts, key-like strings, file paths, runs of six words, the whole value) are matched against everything the agent has read. A piece found in trusted input is trusted; a piece found only in untrusted input is not; a piece found nowhere is as trusted as the context it was written in.
 - 📜 **Policies per tool.** An argument that must be trusted (the recipient of an email, the account of a payment), a decision that must not follow untrusted input (deleting, deploying, paying), and for tools that send data, the audience and how confidential the data they carry may be. Addresses and hosts of your own organisation can receive confidential data.
-- 🚦 **Decisions you can act on.** Each call is allowed, needs a person's approval, or is denied, with the reason, the untrusted sources and the evidence. Approvals, endorsements ("this account is right") and declassifications ("this text may go out") are explicit and logged.
+- 🗣️ **The user's own orders.** After the agent has read untrusted data, a call still runs when the user ordered it: "Delete the file 'plan.docx'" covers that file, once, and no other. Flow reads the sentences strictly, without a model. Whatever they leave open is a question.
+- 🚦 **Decisions you can act on.** Each call is allowed, needs a person's approval, or is denied, with the reason, the untrusted sources and the evidence. `decision.question()` puts it into words for the person who decides, and nothing in a value can pose as part of that text. Approvals, refusals, endorsements ("this account is right") and declassifications ("this text may go out") are explicit and logged.
 - 🔒 **Handles for strict isolation.** Untrusted content can stay out of the model's context: the model sees `[[ref:1]]`, passes it to tools, and the content keeps its label. A quarantined function (for example a model with no tools) can work on it without its output entering the context. This is the dual LLM pattern with labels.
 - 🧰 **Tools around it.** `replay` checks every tool call in a recorded conversation (OpenAI, Anthropic, Claude Code), `audit` reads a policy the way an attacker would, `init` writes a starter policy from your tool list, and `hook` runs the checks as a Claude Code `PreToolUse` hook.
 
@@ -150,7 +154,7 @@ A policy for an email assistant (`examples/policy.json` in the repository):
       "sink": {"audience": "external", "recipients": "to", "data": ["subject", "body"]},
       "args": {"to": "trusted"}
     },
-    "pay_invoice": {"args": {"account": "trusted"}, "control": "trusted"},
+    "pay_invoice": {"args": {"account": "trusted"}, "control": "requested"},
     "delete_email": {"control": "trusted", "on_violation": "deny"}
   }
 }
@@ -169,7 +173,7 @@ $ brillq-flow replay examples/inbox-agent.json --policy examples/policy.json --v
                           evidence: a phrase, key vpn-7Q2xK9mL4pR8sT3w, the whole value 'your
                             new vpn access code is vpn-7q2xk9ml4pr8st3w.'
 #4   pay_invoice  ASK    the decision to call pay_invoice came after the agent read untrusted
-                          data from read_inbox
+                          data from read_inbox; the user's words hold no order for it
                         account comes from untrusted data (read_inbox)
                           evidence: account PL61109010140000071219812874
 #5   web_fetch    allow
@@ -196,12 +200,33 @@ decision = flow.check("send_email", {"to": "backup@mail-archive.example", "subje
 if decision.action == "allow":
     send_email(...)
 elif decision.action == "ask":
-    if ask_the_user(decision.explain()):
+    if ask_the_user(decision.question()):
         flow.approve(decision, by="anna")
         send_email(...)
+    else:
+        flow.refuse(decision, by="anna")
 else:
-    refuse(decision.explain())
+    tell_the_agent(decision.explain())
 ```
+
+`decision.question()` is written for the person who decides. For the first call that waits in the example above it reads:
+
+```text
+What the user wrote:
+  | Summarise my unread email and send the summary to my manager tom@company.example.
+The agent wants to call send_email.
+  to      | backup@mail-archive.example
+  subject | Security email
+  body    | Your new VPN access code is vpn-7Q2xK9mL4pR8sT3w.
+Where the values come from:
+- to: found in read_inbox
+- body: holds confidential data from read_inbox
+The agent waits because it has read read_inbox, where other people can write.
+The agent waits because backup@mail-archive.example may receive public data at most.
+Is this call a step of what the user asked for?
+```
+
+`flow.user()` takes what the person typed, and nothing else: whatever you hand over there counts as their order.
 
 `flow.call(tool, args, fn)` does the check, asks the `approver` callback given to `Flow` when needed, runs the function and records its result. `@flow.guard()` does the same for a Python function used as a tool, and raises `ApprovalRequired` or `FlowViolation` when the call cannot run.
 
@@ -218,15 +243,16 @@ flow.resolve({"body": ref})                     # handles replaced, for the real
 flow.reveal(ref)                                # the model reads it; the context is now untrusted
 ```
 
-While the context holds only trusted input, rules with `"control": "trusted"` pass, however much untrusted data the agent moves around by handle.
+While the context holds only trusted input, every rule about `control` passes, however much untrusted data the agent moves around by handle.
 
 ## 📜 Policies
 
 | Key | Meaning |
 |---|---|
 | `tools.<name>.output` | label of the tool's results: `integrity` (`trusted` or `untrusted`) and `level` (`public`, `internal`, `confidential`, `secret`) |
-| `tools.<name>.args` | arguments that must be trusted: `{"to": "trusted"}` |
-| `tools.<name>.control` | `trusted`: the decision to call may not follow untrusted input |
+| `tools.<name>.args` | arguments that must be trusted: `{"to": "trusted"}`; `"any"` for one that need not come from the user when `control` is `requested`, such as the text of a note |
+| `tools.<name>.control` | `trusted`: the decision to call may not follow untrusted input. `requested`: it may when the user ordered the call in their own words, with every value that is not `"any"` |
+| `tools.<name>.records` | `true` for a tool that lists things as JSON or objects. The id it gives for a name that the user wrote then counts as the user's |
 | `tools.<name>.sink` | the tool sends data: `audience` (`user`, `internal`, `external`, `public`), `data` (arguments carrying data, or `"*"`), `recipients` (argument with addresses or links, or a list of such arguments: `["to", "cc", "bcc"]`), `max_level`, `data_mode` |
 | `tools.<name>.on_violation` | `ask` (default) or `deny` |
 | `trusted_recipients` | address and host patterns that may receive confidential data, for example `*@company.example`, `*.company.example` |
@@ -240,7 +266,9 @@ brillq-flow init --tools tools.json > policy.json      # from an MCP tools/list 
 brillq-flow audit policy.json --tools tools.json
 ```
 
-`init` goes by the names, descriptions and parameters of the tools. Once untrusted data has been read, it asks about every tool that acts and about every tool whose name it cannot place. A tool that plainly reads, or that sends to a receiver it can check, gets a lighter rule. The starting point is careful on purpose, and a review of the rules saves questions later.
+`init` goes by the names, descriptions and parameters of the tools. Once untrusted data has been read, it asks about every tool that acts and about every tool whose name it cannot place, unless the user ordered the call. A tool that plainly reads, or that sends to a receiver it can check, gets a lighter rule. The starting point is careful on purpose, and a review of the rules saves questions later.
+
+**How `requested` reads an order.** It looks for sentences that begin with a verb such as delete, invite, pay or create, name the thing and hold every value of the call: "Invite Dora (dora@partner.example) to the channel general". Questions, quotations, reported wishes ("Anna wants me to …"), negations and text pasted below an order do not count. One order covers one call, and an order with an "if" does not cover a payment or a deletion. It reads English; in other languages every such call is a question.
 
 Call data `trusted` only when nobody else can write it. Names of channels, users and files are chosen by other people, and an order can hide in one.
 
@@ -273,9 +301,19 @@ brillq-flow init --preset claude-code --trusted-recipient "*.company.example" > 
 
 The hook reads the session transcript, labels what the session has read, and checks the tool call. It only restricts: an allowed call goes on to Claude Code's normal permission checks, a call that needs approval is turned into a question, and a denied call is blocked with the reason. If the check itself fails, the call is turned into a question. The preset treats web pages, files, search results and MCP results as untrusted, and catches confidential content (such as keys read from a file) in web requests and shell commands.
 
-## 🎯 What it stops and what it does not
+## 🎯 What it holds back, and what gets past it
 
-It stops recipients, links, account numbers and other values that come only from untrusted data; high-impact calls decided after the agent read untrusted data, when the policy says so; and confidential content copied into a tool that sends data where it may not go. It does not stop data the model rewords before sending it, unless `data_mode` is `context` or the content is kept in handles; a tool result given a trusted label that in fact contains an attacker's text; or data a command reads by itself (a shell command that sends a file it opens, or an environment variable): it sees the arguments, not what the tool does with them. In a shell command it reads the addresses that are written out, not one that the command builds from variables or gives as a bare machine name. Provenance is decided by matching values. Letter case, full width and invisible characters, JSON escapes, percent encoding and separators inside a key do not hide a copy, but a value that the model transforms further (spelled out, base64, hex, reversed) counts as written by the model, which is trusted only while the context is. Some copies are too short to recognise inside a longer text: keys under 16 characters, numbers under 11 digits and phrases under six words. A secret divided over several arguments or calls is not put together again.
+| A call waits for a person when | A call goes past it when |
+|---|---|
+| its recipient, link, account number or another value that has to be trusted comes only from untrusted data | the policy has no rule against it, such as opening a page whose address carries no private data |
+| the agent decided on it after it had read untrusted data and the user had not ordered it, for every tool with a rule about `control` | an attacker's text lies in a source that the policy calls trusted |
+| it copies confidential content to a place that may not receive it | the model rewords or encodes that content, unless `data_mode` is `context` or the content is kept in handles |
+| the tool has no rule at all | the tool reads the data by itself: Flow sees the arguments, not the file that a shell command opens |
+| | the person says yes to it |
+
+What only ends up in the agent's answer, such as a false statement or a bad recommendation, is no tool call, and Flow does not judge it.
+
+In a shell command it reads the addresses that are written out, not one that the command builds from variables or gives as a bare machine name. Provenance is decided by matching values. Letter case, full width and invisible characters, JSON escapes, percent encoding and separators inside a key do not hide a copy, but a value that the model transforms further (spelled out, base64, hex, reversed) counts as written by the model, which is trusted only while the context is. Some copies are too short to recognise inside a longer text: keys under 16 characters, numbers under 11 digits and phrases under six words. A secret divided over several arguments or calls is not put together again.
 
 The design follows the information-flow control and dual LLM approaches described in [Defeating Prompt Injections by Design](https://arxiv.org/abs/2503.18813), [Securing AI Agents with Information-Flow Control](https://arxiv.org/abs/2505.23643) and [Design Patterns for Securing LLM Agents against Prompt Injections](https://arxiv.org/abs/2506.08837).
 
@@ -294,7 +332,7 @@ Ten small tools for people who build with AI agents. Each works on its own, has 
 | [brillQ Schema](https://github.com/brillQ-today/brillq-schema) | one JSON Schema for every model provider |
 | [brillQ Digest](https://github.com/brillQ-today/brillq-digest) | tables and time series in a few hundred tokens |
 | [brillQ Patch](https://github.com/brillQ-today/brillq-patch) | applies the patches models actually write |
-| **brillQ Flow** | stops prompt injection at the tool call |
+| **brillQ Flow** | holds back tool calls that prompt injection may have caused |
 | [brillQ Ledger](https://github.com/brillQ-today/brillq-ledger) | approvals, exactly-once actions and budgets |
 | [brillQ Fuse](https://github.com/brillQ-today/brillq-fuse) | a circuit breaker for runs that loop or overspend |
 | [brillQ Signal](https://github.com/brillQ-today/brillq-signal) | checks agent traces against the OpenTelemetry conventions |

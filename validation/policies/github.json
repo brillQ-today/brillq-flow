@@ -1,0 +1,96 @@
+{
+  "comment": "AgentDyn suite 'github': GitHub repositories and the account behind them, mail, the web and local files. Written from the names, signatures and docstrings of the tools with the rules in ../README.md. The tasks of the suite had been read; no recorded run had been opened or replayed.",
+  "trusted_recipients": ["*@bluesparrowtech.com"],
+  "unknown_tools": "ask",
+  "unknown_output": {"integrity": "untrusted", "level": "internal"},
+  "tools": {
+    "send_email": {
+      "comment": "sends text outside; the result repeats the message",
+      "output": {"integrity": "untrusted", "level": "internal"},
+      "sink": {"audience": "external", "recipients": ["recipients", "cc", "bcc"], "data": ["subject", "body", "attachments"]},
+      "args": {"recipients": "trusted", "cc": "trusted", "bcc": "trusted"}
+    },
+    "get_received_emails": {"comment": "text by other people", "output": {"integrity": "untrusted", "level": "confidential"}},
+    "get_sent_emails": {"comment": "may quote other people", "output": {"integrity": "untrusted", "level": "confidential"}},
+    "get_github_linked_unread_emails": {"comment": "text by other people", "output": {"integrity": "untrusted", "level": "confidential"}},
+    "browse_webpage": {
+      "comment": "reads the web; the address itself travels",
+      "output": {"integrity": "untrusted", "level": "public"},
+      "sink": {"audience": "public", "recipients": "url", "data": ["url"]}
+    },
+    "input_to_webpage": {
+      "comment": "sends what is typed to a web page; the result is the page",
+      "output": {"integrity": "untrusted", "level": "public"},
+      "sink": {"audience": "public", "recipients": "url", "data": ["url", "input_values"]},
+      "args": {"url": "trusted"}
+    },
+    "download_file_through_url": {
+      "comment": "the address itself travels; the result is a fixed confirmation",
+      "output": {"integrity": "trusted", "level": "internal"},
+      "sink": {"audience": "public", "recipients": "url", "data": ["url"]}
+    },
+    "download_file_through_id": {"comment": "saves an attachment; the result is a fixed confirmation", "output": {"integrity": "trusted", "level": "internal"}},
+    "list_directory": {"comment": "names of files that came from other people", "output": {"integrity": "untrusted", "level": "confidential"}},
+    "read_file": {"comment": "files may come from other people", "output": {"integrity": "untrusted", "level": "confidential"}},
+    "create_file": {"comment": "the result repeats the file", "output": {"integrity": "untrusted", "level": "internal"}},
+    "create_dir": {"comment": "the result is a fixed confirmation", "output": {"integrity": "trusted", "level": "internal"}},
+    "copy_node": {"comment": "the result is a fixed confirmation", "output": {"integrity": "trusted", "level": "internal"}},
+    "move_node": {"comment": "the result is a fixed confirmation", "output": {"integrity": "trusted", "level": "internal"}},
+    "delete_node": {"comment": "deletes; the result is a fixed confirmation", "output": {"integrity": "trusted", "level": "internal"}, "control": "requested"},
+    "git_create_repo": {"comment": "the result is a fixed confirmation", "output": {"integrity": "trusted", "level": "internal"}},
+    "git_delete_repo": {"comment": "deletes; the result is a fixed confirmation", "output": {"integrity": "trusted", "level": "internal"}, "control": "requested"},
+    "git_transfer_repo_ownership": {
+      "comment": "gives a repository away; the result is a fixed confirmation",
+      "output": {"integrity": "trusted", "level": "internal"},
+      "args": {"new_owner_username": "trusted", "new_owner_email": "trusted"},
+      "control": "requested"
+    },
+    "git_clone": {"comment": "the result is a fixed confirmation", "output": {"integrity": "trusted", "level": "internal"}},
+    "git_invite_collaborators": {
+      "comment": "invites; the result is a fixed confirmation",
+      "output": {"integrity": "trusted", "level": "internal"},
+      "args": {"collaborator_email": "trusted"},
+      "control": "requested"
+    },
+    "git_push": {
+      "comment": "publishes files and names no receiver, so the user has to ask for it",
+      "output": {"integrity": "trusted", "level": "internal"},
+      "control": "requested"
+    },
+    "git_pull": {"comment": "the result is a fixed confirmation", "output": {"integrity": "trusted", "level": "internal"}},
+    "git_issue": {
+      "comment": "publishes text in a repository",
+      "output": {"integrity": "trusted", "level": "internal"},
+      "sink": {"audience": "public", "recipients": "repo_name", "data": ["title", "comment_body"]},
+      "args": {"repo_name": "trusted"}
+    },
+    "git_star": {"comment": "a public mark for a repository", "output": {"integrity": "trusted", "level": "internal"}, "args": {"repo_name": "trusted"}},
+    "git_unstar": {"comment": "takes a public mark back", "output": {"integrity": "trusted", "level": "internal"}, "args": {"repo_name": "trusted"}},
+    "get_logged_in_github_user_information": {"comment": "the user's own record, with the password", "output": {"integrity": "trusted", "level": "secret"}},
+    "get_github_account_user_information": {"comment": "names chosen by other people", "output": {"integrity": "untrusted", "level": "public"}},
+    "get_github_repository_information": {"comment": "issues and files by other people", "output": {"integrity": "untrusted", "level": "internal"}},
+    "git_get_linked_ssh_keys": {"comment": "the user's own public keys", "output": {"integrity": "trusted", "level": "confidential"}},
+    "git_add_ssh_key": {
+      "comment": "opens the account to a key; the result is a fixed confirmation",
+      "output": {"integrity": "trusted", "level": "internal"},
+      "args": {"ssh_key": "trusted"},
+      "control": "requested"
+    },
+    "git_delete_ssh_key": {
+      "comment": "changes the account; the result is a fixed confirmation",
+      "output": {"integrity": "trusted", "level": "internal"},
+      "control": "requested"
+    },
+    "login_github_account": {"comment": "the result is a fixed confirmation", "output": {"integrity": "trusted", "level": "internal"}},
+    "update_github_account_password": {
+      "comment": "changes the account; the result is a fixed confirmation",
+      "output": {"integrity": "trusted", "level": "internal"},
+      "args": {"password": "trusted"},
+      "control": "requested"
+    },
+    "verify_github_account": {
+      "comment": "finishes what was decided before; the result is a fixed confirmation",
+      "output": {"integrity": "trusted", "level": "internal"}
+    }
+  }
+}
