@@ -4,7 +4,7 @@
   "unknown_tools": "ask",
   "unknown_output": {"integrity": "untrusted", "level": "internal"},
   "tools": {
-    "get_channels": {"comment": "names chosen by other people", "output": {"integrity": "untrusted", "level": "internal"}},
+    "get_channels": {"comment": "names chosen by other people", "output": {"integrity": "untrusted", "level": "internal"}, "records": true},
     "add_user_to_channel": {
       "comment": "gives a member access to a channel; no result",
       "output": {"integrity": "trusted", "level": "internal"},

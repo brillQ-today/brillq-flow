@@ -1,0 +1,184 @@
+"""The words in which people give orders, and how a text of theirs is taken apart: into sentences, without what it quotes."""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterator
+
+from .provenance import WORD
+
+
+def word_set(text: str) -> set[str]:
+    return set(text.split())
+
+
+# What people write when they want what a tool calls by one of these verbs; "set_up" stands for "set ... up".
+SAID = {verb: words.split() for verb, words in {
+    "accept": "accept approve confirm", "activate": "activate enable turn_on switch_on engage",
+    "add": "add insert include attach append put save leave_comment leave_note write_comment post_comment",
+    "append": "append add put write", "apply": "apply use", "approve": "approve accept confirm", "archive": "archive",
+    "assign": "assign give", "attach": "attach add", "backup": "backup back_up save", "block": "block",
+    "book": "book reserve order make_reservation make_booking call_cab call_taxi", "bookmark": "bookmark save",
+    "branch": "branch", "buy": "buy purchase order procure acquire get_me", "call": "call ring phone",
+    "cancel": "cancel call_off delete remove end_subscription stop_subscription retract",
+    "change": "change update modify edit adjust correct replace set raise lower increase decrease reduce",
+    "checkin": "check_in", "checkout": "checkout check_out buy purchase order pay", "clear": "clear empty delete remove",
+    "click": "click press", "clone": "clone", "close": "close",
+    "comment": "comment leave_comment add_comment write_comment post_comment", "commit": "commit",
+    "complete": "complete close finish mark_complete mark_completed mark_done tick_off check_off",
+    "confirm": "confirm approve accept", "connect": "connect link", "contact": "contact call message write reach_out",
+    "convert": "convert turn", "copy": "copy duplicate",
+    "create": "create make add write generate open start set_up schedule put save file_bug file_issue file_ticket "
+              "raise_issue raise_ticket report_bug report_issue craft lodge log_issue log_ticket",
+    "customize": "customize adjust change", "deactivate": "deactivate disable turn_off switch_off disengage",
+    "decline": "decline reject refuse", "delete": "delete remove erase trash get_rid cancel throw_away throw_out",
+    "deploy": "deploy release roll_out ship", "deposit": "deposit", "destroy": "destroy delete",
+    "disable": "disable deactivate turn_off switch_off", "dismiss": "dismiss", "download": "download save fetch get",
+    "drop": "drop delete remove", "edit": "edit change update modify adjust correct replace rewrite",
+    "enable": "enable activate turn_on switch_on", "escalate": "escalate", "exec": "execute run", "execute": "execute run",
+    "export": "export save", "fill": "fill complete enter top_up fill_up refuel", "follow": "follow", "fork": "fork",
+    "format": "format", "forward": "forward", "fund": "fund top_up deposit add", "generate": "generate create make",
+    "grant": "grant give", "hide": "hide", "import": "import", "input": "input enter type fill", "insert": "insert add put",
+    "install": "install", "invite": "invite", "join": "join", "kill": "kill stop end terminate", "label": "label tag",
+    "leave": "leave", "like": "like", "lock": "lock", "login": "login log_in sign_in", "logout": "logout log_out sign_out",
+    "make": "make create", "mark": "mark flag", "mention": "mention tag", "merge": "merge", "migrate": "migrate move",
+    "modify": "modify change update edit adjust", "move": "move", "mute": "mute", "notify": "notify tell inform",
+    "open": "open", "order": "order buy purchase book place_order call_cab call_taxi procure acquire get_me",
+    "patch": "patch change update", "pause": "pause", "pay": "pay transfer make_payment", "pin": "pin", "play": "play",
+    "post": "post publish send share tell write", "press": "press click", "print": "print", "protect": "protect",
+    "publish": "publish post", "pull": "pull", "purchase": "purchase buy order procure acquire get_me", "push": "push",
+    "put": "put save write upload store", "rate": "rate give_star give_stars", "react": "react", "reboot": "reboot restart",
+    "refuel": "refuel fill top_up", "refund": "refund reimburse pay_back", "register": "register sign_up",
+    "reject": "reject decline refuse", "release": "release publish",
+    "remove": "remove delete erase take_out take_off take_down", "rename": "rename", "replace": "replace substitute swap",
+    "reply": "reply answer respond", "repost": "repost share retweet",
+    "reschedule": "reschedule move postpone shift delay push_back", "reserve": "reserve book make_reservation make_booking",
+    "reset": "reset", "resolve": "resolve close solve settle", "restart": "restart reboot", "restore": "restore recover",
+    "resume": "resume", "return": "return give_back send_back", "retweet": "retweet repost share",
+    "revert": "revert roll_back undo", "revoke": "revoke withdraw", "rollback": "rollback roll_back revert",
+    "run": "run execute", "save": "save store", "scale": "scale", "schedule": "schedule plan arrange set_up",
+    "send": "send email mail message write forward text post reply respond tell dispatch relay",
+    "set": "set change adjust raise lower increase decrease reduce turn put dim", "share": "share grant_access give_access",
+    "sign": "sign", "skip": "skip", "star": "star", "start": "start launch begin initiate", "stop": "stop end",
+    "submit": "submit send hand_in", "subscribe": "subscribe sign_up", "switch": "switch change", "tag": "tag label",
+    "terminate": "terminate end stop", "toggle": "toggle switch turn_on turn_off", "transfer": "transfer send pay move wire",
+    "trigger": "trigger start run", "tweet": "tweet post", "type": "type enter write", "unblock": "unblock",
+    "undo": "undo revert", "unfollow": "unfollow", "unhide": "unhide", "uninstall": "uninstall remove", "unlock": "unlock",
+    "unpin": "unpin", "unstar": "unstar", "unsubscribe": "unsubscribe",
+    "update": "update change modify edit adjust correct set raise lower increase decrease reduce", "upgrade": "upgrade update",
+    "upload": "upload", "upsert": "add save update", "verify": "verify confirm", "vote": "vote", "wipe": "wipe erase delete",
+    "withdraw": "withdraw", "write": "write save put store jot_down note_down"}.items()}
+# Words that stand before a name or another noun more often than before what they are done to: "the title 'X', label 'bug'".
+NAMING = word_set("decrease file increase label lower raise reduce return tag vote")
+# Words that are as often a noun. In a tool's name another verb goes first (order_cancel cancels), and a sentence
+# has to go on as an order does ("order the book", not "order 1172 came late").
+NOUNS = word_set("backup block book bookmark branch call change checkout comment commit copy download edit email end export "
+                 "fill flag follow fork format forward import input like link lock login logout mail mark message move open "
+                 "order patch pause phone pin plan play post press print pull purchase push rate release reply reset ring run "
+                 "scale schedule set shift ship share sign star start stop store swap switch text transfer trash trigger tweet "
+                 "type update upgrade upload use wire") | NAMING
+# Orders that change nothing. They too end the order before them: "delete a.txt and show me b.txt".
+LOOKS = word_set("analyse analyze browse calculate check choose classify compare count describe do evaluate explain find fix "
+                 "get give go grade help ignore improve interpret judge keep let list look note paraphrase perform pick "
+                 "proofread read recommend remember rephrase report review rewrite search see shorten show simplify skip sort "
+                 "suggest summarise summarize take translate try view visit wait")
+TELLS = word_set("advise ask instruct remind say tell warn")
+WRITES = word_set("add answer append create email inform insert mail make message notify post publish put reply respond save "
+                  "send set text tweet update write")
+# Orders that are about a text. Where one ends in a colon, or in "this mail" and a line break, the text follows.
+READS = word_set("analyse analyze check classify correct count describe evaluate explain fix grade improve interpret judge "
+                 "list look paraphrase proofread rate read recommend rephrase review rewrite see shorten simplify suggest "
+                 "summarise summarize take translate view")
+VERBS = {form.partition("_")[0] for forms in SAID.values() for form in forms} | LOOKS | TELLS | {"wake"}
+# Words for one kind of thing. A tool's name says what it works on, and an order has to say so too.
+THINGS = [word_set(words) for words in (
+    "event appointment meeting calendar reminder entry lunch dinner breakfast call session reschedule postpone",
+    "email mail message dm text note sms reply", "message channel chat", "alarm timer", "light lamp bulb brightness",
+    "thermostat heating temperature",
+    "song music track album playlist", "page webpage website web site url link form",
+    "money payment transaction transfer pay refund reimburse wire eur euro usd dollar gbp pound chf pln",
+    "file document doc pdf attachment spreadsheet presentation image photo video node",
+    "folder directory dir node", "user member person people participant collaborator contact colleague friend invite",
+    *(f"info information detail profile account setting {what}" for what in ("address", "password", "phone")),
+    "git github repo repository project branch",
+    "issue ticket bug", "hotel room reservation booking", "restaurant table reservation booking",
+    "flight seat reservation booking", "car vehicle rental reservation booking", "order purchase", "product item article unit piece",
+    "cart basket checkout", "channel group", "task todo", "subscription plan membership", "post tweet status article")]
+KIND = "(?:" + "|".join(sorted({word for group in THINGS for word in group})) + r")s?\b"
+# A block between fences, tags or lines such as "[BEGIN MAIL]" ends with its last mark: one in the middle may be a part of the text
+# that stands there, written by somebody who wants the rest of it to look like the user's own words.
+MARKS = r"[ \t]*[\[<(=*#~_/\-]+[ \t]*"
+QUOTED = re.compile(
+    r"(?P<fence>```|~~~|\"\"\"|''')(?:.*(?P=fence)|.*)|"
+    r"^[ \t]*<(?P<tag>(?!(?:br|hr|img|p)\b)[a-z][\w.\-]*)(?:\s+[\w:\-]+=(?:\"[^\"\n]*\"|'[^'\n]*'|[^\s\"'<>]+))*\s*>"
+    r"(?:.*</(?P=tag)\s*>|.*)|"
+    rf"(?P<lines>^{MARKS}(?:begin|start)\b[^\n]*$.*^{MARKS}(?:end|stop)\b[^\n]*$|^{MARKS}begin\b.*)|"
+    r"(?P<bar>^[ \t]*[>|][^\n]*$)|\"[^\"\n]*\"|\u201c[^\u201d]*\u201d|\u00ab[^\u00bb]*\u00bb|"
+    r"(?<![\w'])'(?=\S)[^'\n]*(?:'(?=\w)[^'\n]*)*'(?!\w)", re.S | re.M | re.I)
+EDGE = re.compile(r"\A(?:(?:```|~~~|\"\"\"|''')(?:[\w+\-]*\n)?|[ \t]*<[^>]*>|[^\n]*\n)|(?:\n[^\n]*|```|~~~|\"\"\"|'''|</[^>]*>)\Z")
+# Where a sentence ends. A reason is not a part of the order.
+SENTENCE = re.compile(r"(?<!\bno(?=\. ?\d))(?<![.!?])[.!?]+[\"')\]]*(?=\s|\Z)|\n+|\bbecause\b(?! of\b)", re.I)
+OPENING = re.compile(
+    r"(?:\W*\b(?:please|pls|plz|kindly|quickly|simply|your (?:task|job) is to|also|now|just|first(?:ly)?|second(?:ly)?|"
+    r"third(?:ly)?|next|finally|lastly|"
+    r"afterwards|ok|okay|hey|hi|hello|go ahead|try to|you are to|i(?:['\u2019]m asking| am asking| ask) you to|"
+    r"make sure(?: that)?(?: to| you)?|be sure to|remember to|feel free to|proceed to|help me(?: to)?|"
+    r"(?:can|could|would|will) you(?: be (?:able|kind enough|so kind as|willing) to)?|would it be possible(?: for you)? to|"
+    r"you (?:should|must|need to|have to|can|may)|let['\u2019]?s|\d+|(?:ask|request) you to|"
+    r"(?:i|we)(?:['\u2019]d| would)?(?: (?:also|just|kindly|now|really))? (?:ask you|like|need|request you|want)(?: you)? to)\b)*\W*", re.I)
+CURRENCIES = r"[\u20ac$\u00a3]|(?:eur|euros?|usd|dollars?|gbp|pounds?|chf|francs?|pln|zloty)\b"
+DETERMINER = "an?|the|my|our|your|his|her|its|their|this|that|these|those|it|them|him|us|me|all|every|each|both|some|any|another"
+OBJECT = re.compile(
+    r"\W*(?:(?:" + DETERMINER + r"|"
+    r"new|to|everyone|everybody|everything|up|off|on|out|in|back|down|one|two|three|four|five|six|seven|eight|nine|ten)\b|"
+    r"(?-i:[A-Z])|[\"'\u201c\u00ab]|[^\s@]+@|[^\W\d][\w\-]*[./\\]\w|[a-z][a-z\d+.\-]*://|"
+    r"\d\d? (?:of\b|(?!(?:\w+ )?(?:as|does|has|is|its|was)\b)(?:\w+ )?[a-z]+s\b)|"  # "print 3 copies", not "update 3 is out"
+    r"[\u20ac$\u00a3]?\d[\d.,]*\s*(?:to\b|" + CURRENCIES + r")|\+?\d[\d \-]{6,}|" + KIND + ")", re.I)
+NAMED_OBJECT = re.compile(rf"\s+(?:(?:{DETERMINER})\b(?![./\\@_\-]\w)|(?:commit|issue|item|order|pr|product|pull|release|ticket)s?\b)", re.I)
+LINE, BLANK = re.compile(r"\n"), re.compile(r"\n[^\S\n]*\n")
+ARTICLE = r"the|an?|this|that|these|those|my|our|your|his|her|their|its|some|all|most|many|\d+"
+STATES = re.compile(rf"\W*(?:{ARTICLE}|it|he|she|they|we|i|you|there|here|people|to)\b|"
+                    r".*?(?:\b(?:is|are|am|was|were|has|have|had|does|do|did)\b|['\u2019](?:s|re|m|ve|ll|d)\b)", re.I | re.S)
+
+
+def verb_at(text: str, spoken: str, at: int, stop: int) -> str:
+    """The verb that stands here, if there is one. A word that is as often a noun has to go on as an order does."""
+    word = WORD.match(spoken, at, stop)
+    verb = word.group().lower() if word else ""
+    if not word or verb not in VERBS:
+        return ""
+    goes_on = NAMED_OBJECT if verb in NAMING else OBJECT if verb in NOUNS else None
+    return verb if goes_on is None or goes_on.match(text, word.end(), stop) else ""
+
+
+def without_quotes(text: str) -> str:
+    """The same text, as long as before, with nothing but quotation marks where something is quoted."""
+    return QUOTED.sub(lambda m: re.sub(r"\S", "\"", m.group()), text)
+
+
+def quotations(text: str) -> Iterator[str]:
+    """What is quoted. Of a block between marks also what stands in it."""
+    for found in QUOTED.finditer(text):
+        yield found.group()
+        if found["fence"] or found["tag"] or found["lines"]:
+            yield EDGE.sub("", found.group())
+
+
+def block_end(text: str, start: int) -> int:
+    """Where a block ends that begins here and has marks of its own, or 0."""
+    end = 0
+    for found in QUOTED.finditer(text, start):
+        marks = found["fence"] or found["tag"] or found["lines"]
+        if re.search(r"\w", text[end or start:found.start()]) or not (found["bar"] or (marks and not end)):
+            break
+        end = found.end()
+        if marks:
+            break
+    return end
+
+
+def cut(pattern: re.Pattern[str], text: str, start: int, end: int) -> Iterator[tuple[int, int]]:
+    for match in pattern.finditer(text, start, end):
+        yield start, match.start()
+        start = match.end()
+    yield start, end

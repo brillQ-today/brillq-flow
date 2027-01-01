@@ -100,7 +100,9 @@ def report(steps: Sequence[Step], flow: Flow) -> str:
     rows = []
     for step in steps:
         args = "<br>".join(f"{cell(name)}: {cell(fit(to_text(value), 3200, 15), 'code')}" for name, value in step.args.items())
-        why = "<br>".join(cell(v.message + (f" (evidence: {', '.join(v.evidence)})" if v.evidence else "")) for v in step.decision.violations)
+        told = [step.decision.in_plain_words()] if step.decision.violations else []
+        told += [v.message + (f" (evidence: {', '.join(v.evidence)})" if v.evidence else "") for v in step.decision.violations]
+        why = "<br>".join(map(cell, told))
         rows.append([cell(step.index), cell(step.tool, "code"), args, cell(step.decision.action, tones[step.decision.action]), why])
     read = [[cell(o.id), cell(o.source, "code"), cell(o.label.integrity, "good" if o.label.trusted else "bad"), cell(o.label.level),
              cell(fit(o.text, 4200, 15))] for o in flow.observations]

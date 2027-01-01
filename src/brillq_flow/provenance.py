@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import hashlib
 import re
+import time
 import unicodedata
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
@@ -282,10 +283,13 @@ class Observation:
     secrets: dict[str, str] = field(default_factory=dict)  # keys without separators -> token
     endorsement: bool = False  # a person vouched for the value; says nothing about how far it may travel
     names: set[str] = field(default_factory=set)  # words of two or three letters written as a name
+    raw: str = field(default="", repr=False)  # the text as it was read
+    place: str = ""  # the page, the file or the search: what the tool was called with
+    time: float | None = field(default_factory=time.time)  # None: nobody knows when it was read
 
     @classmethod
     def make(cls, oid: int, source: str, label: Label, content: Any, in_context: bool = True,
-             endorsement: bool = False) -> Observation:
+             endorsement: bool = False, place: str = "") -> Observation:
         raw = to_text(content)
         found = tokens(raw)
         secrets = {_compact(piece.partition(":")[2]): piece for piece in found
@@ -293,7 +297,7 @@ class Observation:
         text = "\n".join(normalize(view) for view in views(raw))
         return cls(oid, source, label, text, in_context, found, shingles(raw), {t.casefold() for t in found},
                    {k: v for k, v in secrets.items() if len(k) >= SECRET_DIGITS}, endorsement,
-                   set().union(*(_short_names(view) for view in views(raw))))
+                   set().union(*(_short_names(view) for view in views(raw))), raw, place)
 
 
 @dataclass
@@ -485,6 +489,68 @@ def recipients(value: Any) -> list[str]:
             found.append(normalize(part)[:80])
         out += found
     return list(dict.fromkeys(out))
+
+
+TELLING = ("email", "handle", "account", "url", "key", "number", "host", "path", "whole", "phrase")
+
+
+def telling(pieces: Iterable[str]) -> list[str]:
+    """Matched pieces, the ones that say most to a person first."""
+    return sorted(pieces, key=lambda piece: (TELLING.index(piece.partition(":")[0]), piece))
+
+
+def holds(observation: Observation, piece: str) -> bool:
+    """Whether a matched piece stands in something observed."""
+    kind, _, text = piece.partition(":")
+    if kind == "phrase":
+        return int(text) in observation.shingles
+    return text in observation.text if kind == "whole" else piece.casefold() in observation.folded
+
+
+def _phrase(key: str, value: str) -> str:
+    """The words in a value that a phrase stands for, which is known by their hash alone."""
+    for view in views(value):
+        plain = normalize(view)
+        words, dense = WORD.findall(plain), "".join(UNSPACED.findall(plain))
+        runs = [" ".join(words[i:i + SHINGLE]) for i in range(len(words) - SHINGLE + 1)]
+        runs += [dense[i:i + UNSPACED_SHINGLE] for i in range(len(dense) - UNSPACED_SHINGLE + 1)]
+        if found := next((run for run in runs if str(_stable(run)) == key), ""):
+            return found
+    return ""
+
+
+def _spot(piece: str, text: str) -> tuple[str, int, int] | None:
+    """Where a text holds a piece: the text as it reads there, the start and the end."""
+    kind, _, wanted = piece.partition(":")
+    if kind not in ("phrase", "whole"):
+        return next(((view, start, end) for view in views(text) for other, start, end in _scan(view)
+                     if other.casefold() == piece.casefold()), None)
+    words = WORD.findall(wanted)
+    pattern = re.compile(r"[\W_]+".join(map(re.escape, words)) if words else re.escape(wanted), re.I)
+    for view in (*views(text), *map(normalize, views(text))):
+        if found := pattern.search(view):
+            return view, *found.span()
+    return None
+
+
+def excerpt(text: str, start: int = 0, end: int = 60, around: int = 60) -> str:
+    """A place in a text with whole words around it, on one line."""
+    end = min(end, start + 2 * around)
+    first, last = max(0, start - around), min(len(text), end + around)
+    while 0 < first < start and not text[first - 1].isspace():
+        first += 1
+    while end < last < len(text) and not text[last].isspace():
+        last -= 1
+    before, after = "\u2026 " if first else "", " \u2026" if last < len(text) else ""
+    return before + " ".join(text[first:last].split()) + after
+
+
+def cite(piece: str, value: str, text: str) -> tuple[str, str]:
+    """What of a value a matched piece is, and the place in a text that says the same."""
+    if piece.startswith("phrase:"):
+        piece = f"phrase:{_phrase(piece[7:], value)}"
+    here, there = _spot(piece, value), _spot(piece, text)
+    return here[0][here[1]:here[2]] if here else piece.partition(":")[2], excerpt(*there) if there else excerpt(clean(text))
 
 
 def describe(piece: str) -> str:

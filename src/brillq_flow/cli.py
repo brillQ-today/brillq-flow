@@ -1,8 +1,9 @@
-"""Command line: brillq-flow audit | init | replay | hook."""
+"""Command line: brillq-flow audit | init | replay | log | hook."""
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 import textwrap
@@ -12,7 +13,9 @@ from typing import Any
 from . import __version__
 from ._console import echo, report_option, run_cli, save_report
 from .audit import PRESETS, audit, starter, tool_name
+from .decision import VOICE, moment, visible
 from .flow import Flow
+from .log import read_log, records
 from .policy import Policy
 from .replay import load, replay, summary
 
@@ -23,6 +26,7 @@ examples:
   brillq-flow init --preset claude-code > .claude/flow-policy.json
   brillq-flow audit policy.json
   brillq-flow replay conversation.json --policy policy.json
+  brillq-flow log decisions.jsonl
   brillq-flow hook --policy .claude/flow-policy.json     (Claude Code PreToolUse hook)
 """
 
@@ -77,13 +81,16 @@ def _init(args: argparse.Namespace) -> int:
 
 
 def _replay(args: argparse.Namespace) -> int:
-    steps, flow = replay(load(args.transcript), Policy.load(args.policy))
+    # The same conversation under the same policy is one session, however often it is looked at.
+    session = hashlib.sha256(b"\0".join(Path(path).read_bytes() for path in (args.transcript, args.policy))).hexdigest()[:12]
+    steps, flow = replay(load(args.transcript), flow=Flow(Policy.load(args.policy), session=session))
     if not steps and not flow.observations:
         raise ValueError(f"no messages or events recognised in {args.transcript}")
     counts = summary(steps)
     if args.json:
-        echo(json.dumps({"summary": counts, "calls": [{"index": s.index, "tool": s.tool, **s.decision.to_dict()}
-                                                         for s in steps]}, indent=2, ensure_ascii=False))
+        echo(json.dumps({"summary": counts, "calls": [
+            {"index": s.index, "tool": s.tool, **s.decision.to_dict(), "in_plain_words": s.decision.in_plain_words()} for s in steps]},
+            indent=2, ensure_ascii=False))
     else:
         width = max([len(s.tool) for s in steps] + [4])
         for step in steps:
@@ -92,8 +99,11 @@ def _replay(args: argparse.Namespace) -> int:
             lines = []
             for violation in decision.violations:
                 lines += textwrap.wrap(violation.message, 70, subsequent_indent="  ", break_on_hyphens=False, break_long_words=False)
-                if args.verbose and violation.evidence:
-                    lines += textwrap.wrap(f"  evidence: {', '.join(violation.evidence)}", 70, subsequent_indent="    ", break_on_hyphens=False, break_long_words=False)
+                found = [f"  evidence: {', '.join(violation.evidence)}"] if violation.evidence else []
+                found += [f"  {source.name}{f' ({source.place})' if source.place else ''}, number {source.number}: {source.quote}"
+                          for source in decision.sources if (source.rule, source.argument) == (violation.policy, violation.argument)]
+                for text in found if args.verbose else ():
+                    lines += textwrap.wrap(text, 70, subsequent_indent="    ", break_on_hyphens=False, break_long_words=False)
             echo(f"#{step.index:<3} {step.tool:<{width}}  {mark:<5}  {lines[0] if lines else ''}".rstrip())
             for line in lines[1:]:
                 echo(f"{'':<{width + 13}}{line}")
@@ -103,7 +113,7 @@ def _replay(args: argparse.Namespace) -> int:
         from . import visual
 
         save_report(args.report, visual.draw(steps, flow), visual.report(steps, flow))
-    if args.log:
+    if args.log and not (Path(args.log).exists() and any(record.get("session") == session for record in records(args.log))):
         flow.save_log(args.log)
     if args.fail_on == "never":
         return 0
@@ -112,10 +122,31 @@ def _replay(args: argparse.Namespace) -> int:
     return 0
 
 
+def _log(args: argparse.Namespace) -> int:
+    """One line for every record: when, in which session, about which decision, and what."""
+    found = read_log(args.file)
+    if args.json:
+        echo(json.dumps(found, indent=2, ensure_ascii=False))
+        return 0
+    for record in found:
+        if record.get("event") == "unreadable":
+            echo(f"line {record['line']} is no record; the program was cut off while it wrote it")
+            continue
+        if record.get("event") == "decision":
+            number, what = record.get("id"), f"{record.get('tool')}  {str(record.get('action')).upper()}"
+            why = "; ".join(str(violation.get("message")) for violation in record.get("violations") or []) or record.get("because")
+        else:
+            number = record.get("decision") or record.get("call") or "-"
+            what = {"approve": "approved", "refuse": "refused", "edit": "edited"}.get(str(record.get("event")), str(record.get("event")))
+            what, why = f"{what} by {record['by']}" if record.get("by") else what, record.get("note")
+        echo(visible(f"{moment(record.get('time')) or '-'}  {record.get('session', '-')}  {number}  {what}{f'  {why}' if why else ''}"))
+    return 0
+
+
 def _hook(args: argparse.Namespace) -> int:
     """Claude Code PreToolUse hook. Prints a decision only to restrict: an allowed call goes on to the
     normal permission checks unchanged."""
-    decision = None
+    flow = None
     try:
         # The event is UTF-8, whatever the console encoding is (on Windows it usually is not).
         stream = getattr(sys.stdin, "buffer", None)
@@ -123,25 +154,21 @@ def _hook(args: argparse.Namespace) -> int:
         event = json.loads(raw or "{}")
         if event.get("hook_event_name", "PreToolUse") != "PreToolUse":
             return 0
-        policy = Policy.load(args.policy)
-        flow = Flow(policy)
+        flow = Flow(Policy.load(args.policy), log_file=args.log, session=event.get("session_id"))
         transcript = event.get("transcript_path")
         if not transcript:
             raise ValueError("the event names no session transcript")
-        replay(load(transcript), policy, flow=flow, check_calls=False)
+        replay(load(transcript), flow=flow, check_calls=False)
         decision = flow.check(str(event.get("tool_name", "")), event.get("tool_input") or {})
-        if args.log:
-            flow.log = flow.log[-1:]
-            flow.save_log(args.log)
         if decision.action == "allow":
             return 0
-        reason = "brillQ Flow: " + "; ".join(v.message for v in decision.violations)
+        reason = VOICE + decision.in_plain_words()
         echo(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse",
                                                  "permissionDecision": decision.action,
                                                  "permissionDecisionReason": reason}}))
         return 0
     except Exception as error:  # a failing check asks the user instead of letting the call through
-        action = "deny" if decision is not None and decision.action == "deny" else "ask"
+        action = "deny" if flow is not None and any(made.action == "deny" for made in flow.decisions) else "ask"
         echo(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": action,
                                                  "permissionDecisionReason": f"brillQ Flow could not check this "
                                                                              f"call: {error or type(error).__name__}"}}))
@@ -172,17 +199,21 @@ def _main(argv: list[str] | None = None) -> int:
     p.add_argument("--policy", required=True)
     p.add_argument("--json", action="store_true")
     p.add_argument("--verbose", action="store_true", help="show the evidence behind each finding")
-    p.add_argument("--log", help="append the decision log to this JSON lines file")
+    p.add_argument("--log", help="add the decisions to this JSON lines file, if they are not in it yet")
     p.add_argument("--fail-on", choices=["deny", "ask", "never"], default="deny")
 
     report_option(p)
 
+    p = sub.add_parser("log", help="read a log of decisions")
+    p.add_argument("file", help="JSON lines, as written by --log or by a program")
+    p.add_argument("--json", action="store_true")
+
     p = sub.add_parser("hook", help="Claude Code PreToolUse hook (reads the event on stdin)")
     p.add_argument("--policy", required=True)
-    p.add_argument("--log", help="append each decision to this JSON lines file")
+    p.add_argument("--log", help="add each decision to this JSON lines file")
 
     args = parser.parse_args(argv)
-    return {"audit": _audit, "init": _init, "replay": _replay, "hook": _hook}[args.cmd](args)
+    return {"audit": _audit, "init": _init, "replay": _replay, "log": _log, "hook": _hook}[args.cmd](args)
 
 
 def main(argv: list[str] | None = None) -> int:

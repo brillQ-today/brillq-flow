@@ -253,8 +253,10 @@ def report(result: dict[str, Any]) -> str:
         for way in approvals.WAYS:
             lines += ["", way if way == approvals.BY_HAND else f"flow, {way} policy"]
             for what, by in found[way].items():
-                lines += [f"  {what}: {by}"] if "mean" not in str(by) else [
-                    f"  {what}", *(f"    {who:<31} {shown(part)}" for who, part in by.items())]
+                if isinstance(by, dict) and "mean" in by:
+                    lines += [f"  {what}", *(f"    {who:<31} {shown(part)}" for who, part in by.items())]
+                else:
+                    lines.append(f"  {what}: {shown(by).strip() if isinstance(by, dict) and 'percent' in by else by}")
     lines += ["", "init on the tools of GitHub's MCP server",
               *(f"  {who:<26} {shown(value)}" for who, value in result["init on the tools of GitHub"].items())]
     return "\n".join(lines)

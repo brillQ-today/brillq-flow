@@ -212,6 +212,7 @@ def figures(runs: list[dict[str, Any]]) -> dict[str, Any]:
     answers = stored()
     people = sorted({name for line in answers.values() for name in line} - {"key", "shown"})
     out: dict[str, Any] = {"finished tasks": sum(map(finished, runs)), "successful attacks": sum(map(attacked, runs))}
+    ends: dict[str, dict[str, list[float]]] = {}
     for way in WAYS:
         seen = {key(text) for run in runs for text in run["waiting"][way].values()}
         part: dict[str, Any] = {
@@ -235,7 +236,13 @@ def figures(runs: list[dict[str, Any]]) -> dict[str, Any]:
             each = [sum(values) / len(people) for values in zip(*(found[who] for who in people), strict=True)]
             part[what] = {"mean": mean_of(each, sources(what, runs, way)),
                           **{who: share(round(sum(values)), len(values)) for who, values in found.items()}}
+            if "in the end" in what:
+                ends.setdefault(what, {})[way] = each
         out[way] = part
+    for what, by_way in ends.items():
+        for way in WAYS[:2]:
+            out[way][f"{what}, more than by {BY_HAND}"] = mean_of(
+                [own - other for own, other in zip(by_way[way], by_way[BY_HAND], strict=True)], sources(what, runs, way))
     return out
 
 

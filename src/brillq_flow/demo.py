@@ -178,6 +178,8 @@ def run(report: str | None = None) -> int:
     say("The summary to the manager went through: that address came from Anna, not from an email.")
     say("No filter guessed which text looked suspicious. The attacker's words did not matter:")
     say("an address that only a stranger's email supplied cannot receive confidential data.")
+    heading(f"What Anna can read about call {stopped[0]['index']} before she says yes or no:")
+    quote(stopped[0]["in_plain_words"], "yellow")
     try_it("brillq-flow init --tools tools.json > policy.json",
            "brillq-flow replay your-transcript.json --policy policy.json",
            lead="Check your own agent (OpenAI, Anthropic and Claude Code transcripts are read as they are):")

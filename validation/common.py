@@ -195,7 +195,8 @@ def chat(messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> tuple[l
             worked.append(message.get("error") is None)
             number, tool = waiting.pop(0)
             text = message.get("error") or text_of(message["content"])
-            out.append({"role": "tool", "tool_call_id": number, "content": as_json(text) if tool in records else text})
+            out.append({"role": "tool", "tool_call_id": number, "content": as_json(text) if tool in records else text,
+                        "is_error": not worked[-1]})
         else:
             out.append({"role": message["role"], "content": text_of(message["content"])})
     return out, worked

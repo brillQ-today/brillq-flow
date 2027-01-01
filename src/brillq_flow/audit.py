@@ -102,6 +102,11 @@ def audit(policy: Policy, tools: list[str] | None = None) -> list[AuditFinding]:
             findings.append(AuditFinding("warning", "injectable-action",
                                          "a high-impact tool with no trusted control or argument rule; an injected "
                                          "instruction can trigger it", name))
+        if rule.on_violation == "report":
+            harms = (sink is not None and sink.audience in ("public", "external")) or (HIGH_IMPACT.search(name) and not _reads(name))
+            findings.append(AuditFinding("risk" if harms else "note", "report-only",
+                                         "runs whatever its rule finds, and only has it reported; that is for what stays private "
+                                         f"and can be undone{', so use ask or deny here' if harms else ''}", name))
         if rule.output is None and sink is None and not rule.args and rule.control == "any":
             findings.append(AuditFinding("note", "empty-rule",
                                          "the rule sets nothing; results get the unknown-output label", name))

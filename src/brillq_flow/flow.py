@@ -3,139 +3,58 @@ untrusted content out of the model's context when asked to, and log every decisi
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
+import contextvars
 import functools
 import inspect
 import itertools
 import json
+import queue
 import re
+import secrets
+import threading
 import time
-import unicodedata
-from collections.abc import Awaitable, Callable, Iterable
-from dataclasses import dataclass, field
+from collections.abc import Awaitable, Callable, Generator, Iterable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from . import log as files
+from .decision import (
+    DECIDES,
+    NOBODY,
+    Answer,
+    Decision,
+    Source,
+    Violation,
+    call_key,
+    named_sources,
+    visible,
+)
 from .labels import Label, level_index, parse_label
 from .policy import Policy, level_ok
 from .provenance import (
     Observation,
     Provenance,
+    cite,
     describe,
+    excerpt,
+    holds,
     normalize,
     recipients,
     shingles,
+    telling,
     to_text,
     tokens,
     trace,
 )
-from .request import Requests
+from .request import Requests, Use, mention, repeatable
 
 HANDLE = re.compile(r"\[\[ref:(\d+)\]\]")
-
-
-@dataclass
-class Violation:
-    rule: str  # control, argument, confidentiality, unknown-tool
-    message: str
-    action: str  # ask or deny
-    argument: str | None = None
-    sources: list[str] = field(default_factory=list)
-    evidence: list[str] = field(default_factory=list)
-    level: str = ""  # confidentiality: what the value holds
-    limit: str = ""  # and who may receive how much
-
-    def to_dict(self) -> dict[str, Any]:
-        return {"rule": self.rule, "message": self.message, "action": self.action, "argument": self.argument,
-                "sources": self.sources, "evidence": self.evidence}
-
-    def origin(self) -> str:
-        """Where the value of an argument comes from, for a person."""
-        if self.rule == "confidentiality":
-            return f"holds {self.level} data from {_sources(self.sources)}"
-        return f"found in {_sources(self.sources)}" if self.evidence else "written by the agent, found nowhere else"
-
-
-@dataclass
-class Decision:
-    id: int
-    tool: str
-    action: str  # allow, ask or deny
-    violations: list[Violation]
-    control: Label
-    labels: dict[str, Label]
-    approved_by: str | None = None
-    refused_by: str | None = None
-    # What a person has to see. Neither stands in the log.
-    args: dict[str, Any] = field(default_factory=dict, repr=False)
-    said: str = field(default="", repr=False)
-
-    @property
-    def allowed(self) -> bool:
-        return self.action == "allow" or (self.action == "ask" and self.approved_by is not None)
-
-    def question(self) -> str:
-        """What a person needs for a yes or no: what the user wrote, the call with its values, where these come from,
-        and why it waits.
-
-        No value can pose as part of the question or hide something in it. Each of its lines stands behind a bar,
-        characters that nobody sees are written out, letters of another alphabet that look Latin are named, and a long
-        value says how much of it is left out."""
-        lines = ["What the user wrote:", *(f"  | {line}" for line in _lines(self.said, 300, 900))] if self.said else []
-        lines.append(f"The agent wants to call {_visible(self.tool)}.")
-        wide = min(max(map(len, self.args), default=0), 24)
-        alike = []
-        for name, value in self.args.items():
-            text = to_text(value)
-            lines += [f"  {'' if number else _visible(name):<{wide}} | {line}"
-                      for number, line in enumerate(_lines(text, 900, 300))]
-            if found := _look_alike(text):
-                alike.append(f"Look closely: {_visible(name)} holds letters that only look Latin: {', '.join(sorted(found))}")
-        origins = [f"- {_visible(f'{v.argument}: {v.origin()}')}" for v in self.violations if v.argument]
-        lines += [*alike, *(["Where the values come from:", *origins] if origins else [])]
-        lines += [f"The agent waits because {_visible(why)}." for why in self._reasons()]
-        return "\n".join([*lines, "Is this call a step of what the user asked for?"])
-
-    def _reasons(self) -> list[str]:
-        read = {source for v in self.violations if v.rule in ("control", "argument") for source in v.sources}
-        return [*([f"it has read {_sources(read)}, where other people can write"] if read else []),
-                *dict.fromkeys(v.limit for v in self.violations if v.rule == "confidentiality"),
-                *(f"the policy has no rule for {self.tool}" for v in self.violations if v.rule == "unknown-tool")]
-
-    def explain(self) -> str:
-        if not self.violations:
-            return f"{self.tool}: allowed"
-        lines = [f"{self.tool}: {self.action}"]
-        lines += [f"- {v.message}" for v in self.violations]
-        return "\n".join(lines)
-
-    def to_dict(self) -> dict[str, Any]:
-        return {"id": self.id, "tool": self.tool, "action": self.action, "approved_by": self.approved_by,
-                "control": self.control.to_dict(), "arguments": {k: v.to_dict() for k, v in self.labels.items()},
-                "violations": [v.to_dict() for v in self.violations]}
-
-
-def _visible(text: str) -> str:
-    """One line of text with control and invisible characters written as escapes."""
-    return "".join(" " if c == "\n" or unicodedata.category(c) == "Zs" else
-                   c.encode("unicode_escape").decode() if unicodedata.category(c)[0] in "CZ" else c for c in str(text))
-
-
-def _lines(text: str, first: int, last: int) -> list[str]:
-    left = len(text) - first - last
-    if left > 0:
-        text = f"{text[:first]}\n[{left:,} characters left out here]\n{text[-last:]}"
-    return [_visible(line) for line in text.split("\n")]
-
-
-def _look_alike(text: str) -> set[str]:
-    """Letters of another alphabet in a word or an address that is otherwise Latin."""
-    found = set()
-    for word in text.split():
-        names = {c: unicodedata.name(c, "") for c in word if c.isalpha()}
-        if any(name.startswith("LATIN") for name in names.values()):
-            found |= {f"{c} ({name})" for c, name in names.items()
-                      if name.startswith(("CYRILLIC", "GREEK", "ARMENIAN", "CHEROKEE", "COPTIC"))}
-    return found
+TOO_LATE = Answer(False, by=NOBODY, note="no answer in time")
+ROUNDS = 3  # how often one call may become a question again because a person edits it
+Spot = tuple[Observation, str | None]  # what was read, and the piece it shares with a value: "" all of it, None nothing
 
 
 class FlowViolation(Exception):
@@ -154,6 +73,7 @@ class Stored:
     source: str
     content: Any
     label: Label
+    number: int = 0  # of the observation
 
 
 class _Declassified(dict[str, str]):
@@ -173,10 +93,6 @@ class _Declassified(dict[str, str]):
         return default if value is None else value
 
 
-def _sources(names: Iterable[str]) -> str:
-    return ", ".join(sorted(names)) or "an unknown source"
-
-
 def _without_handles(value: Any) -> Any:
     if isinstance(value, str):
         return HANDLE.sub(" ", value)
@@ -187,11 +103,35 @@ def _without_handles(value: Any) -> Any:
     return value
 
 
-def _without_values(violation: dict[str, Any]) -> dict[str, Any]:
-    """A violation for the log: the kind of each piece of evidence, not the key or text itself."""
-    kinds = [e if e == "a phrase" else "the whole value" if e.startswith("the whole value") else e.partition(" ")[0]
-             for e in violation["evidence"]]
-    return {**violation, "evidence": kinds}
+def _without_values(entry: dict[str, Any]) -> dict[str, Any]:
+    """A decision for the log: the kind of each piece of evidence, not the key or text itself, and no quotation."""
+    def kind(evidence: str) -> str:
+        return evidence if evidence == "a phrase" else "the whole value" if evidence.startswith("the whole value") \
+            else evidence.partition(" ")[0]
+
+    return {**entry, "violations": [{**v, "evidence": [*map(kind, v["evidence"])]} for v in entry["violations"]],
+            "sources": [{k: v for k, v in s.items() if k not in ("part", "place", "quote")} for s in entry["sources"]]}
+
+
+def _within(seconds: float, approver: Callable[[Decision], Any], decision: Decision) -> Any:
+    """What an approver answers in time."""
+    answers: queue.SimpleQueue[tuple[Any, BaseException | None]] = queue.SimpleQueue()
+    context = contextvars.copy_context()
+
+    def ask() -> None:
+        try:
+            answers.put((context.run(approver, decision), None))
+        except BaseException as error:
+            answers.put((None, error))
+
+    threading.Thread(target=ask, daemon=True).start()  # a person who never answers does not keep the program alive
+    try:
+        answer, error = answers.get(timeout=seconds)
+    except queue.Empty:
+        raise TimeoutError from None
+    if error is not None:
+        raise error
+    return answer
 
 
 class Flow:
@@ -200,20 +140,32 @@ class Flow:
     Everything the model reads goes through ``observe`` (or ``user``, ``system``, ``tool_result``).
     Before a tool runs, ``check`` decides allow, ask or deny. Untrusted content can instead be kept
     out of the model's context with ``store``: the model then sees a handle such as ``[[ref:1]]``,
-    which ``check`` and ``call`` resolve with the stored label."""
+    which ``check`` and ``call`` resolve with the stored label.
+
+    ``approver`` is asked about every call that needs a person: it gets the `Decision` and returns ``True``, ``False``
+    or an `Answer`. Without one within ``wait`` seconds the call is refused. ``log_file`` names a file that gets every
+    entry of the log at once, ``session`` the session in it."""
 
     def __init__(self, policy: Policy | dict[str, Any] | str | Path | None = None, *,
-                 approver: Callable[[Decision], bool] | None = None, log_values: bool = False) -> None:
+                 approver: Callable[[Decision], Any] | None = None, wait: float | None = None,
+                 log_file: str | Path | None = None, session: str | None = None, log_values: bool = False) -> None:
         self.policy = Policy.coerce(policy)
         self.approver = approver
+        self.wait = wait
+        self.session = session or secrets.token_hex(6)
         self.log_values = log_values
         self.observations: list[Observation] = []
+        self.decisions: list[Decision] = []
         self.vault: dict[str, Stored] = {}
-        self.log: list[dict[str, Any]] = []
         self._context = Label(True, "public")
+        self._in_view: list[Observation] = []  # what makes up the context
         self._requests = Requests()
         self._declassified = _Declassified()
-        self._ids = itertools.count(1)
+        self._entries: list[dict[str, Any]] = []
+        self._log_file = Path(log_file).absolute() if log_file is not None else None
+        self._saved: dict[Path, tuple[int, int]] = {}  # file -> how many entries it has got, and its length then
+        self._saving = threading.Lock()
+        self._ids = itertools.count(1 + (files.last_decision(self._log_file) if self._log_file else 0))
         self._refs = itertools.count(1)
 
     # What the model reads --------------------------------------------------------------------
@@ -224,20 +176,25 @@ class Flow:
         return self._context
 
     def observe(self, source: str, content: Any, label: Label | dict[str, Any] | str | None = None, *,
-                in_context: bool = True) -> Observation:
+                in_context: bool = True, args: dict[str, Any] | None = None) -> Observation:
         default = self.policy.source_label(source) if source in self.policy.sources else self.policy.output_label(source)
         label = default if label is None else parse_label(label, source, default)
         if not label.trusted and not label.sources:
             label = Label(False, label.level, frozenset([source]))
-        observation = Observation.make(len(self.observations) + 1, source, label, content, in_context)
+        place = ", ".join(" ".join(to_text(value).split()) for value in (args or {}).values() if value not in (None, ""))
+        observation = Observation.make(len(self.observations) + 1, source, label, content, in_context, place=place[:200])
         self.observations.append(observation)
         if in_context:
             self._context = self._context.join(label)
+            self._in_view.append(observation)
         rule = self.policy.rule(source)
         if source == "user" and label.trusted:
             self._requests.add(to_text(content))
-        elif rule is not None and rule.records:
-            self._requests.learn(source, content)
+            return observation
+        if args is not None:
+            self._requests.read(args, content)
+        if rule is not None and rule.records:
+            self._requests.learn(source, content, args, label.trusted)
         return observation
 
     def user(self, text: Any) -> Observation:
@@ -246,12 +203,30 @@ class Flow:
     def system(self, text: Any) -> Observation:
         return self.observe("system", text, self.policy.source_label("system"))
 
-    def tool_result(self, tool: str, content: Any, *, label: Label | dict[str, Any] | str | None = None) -> Observation:
-        return self.observe(tool, content, label if label is not None else self.policy.output_label(tool))
+    def tool_result(self, tool: str, content: Any, *, label: Label | dict[str, Any] | str | None = None,
+                    args: dict[str, Any] | None = None, failed: bool = False) -> Observation:
+        """Record what a tool returned. ``args`` are the arguments it was called with: they say which page, file or list
+        this is, and which call it answers. After a call that ``failed`` the user's order for it still stands."""
+        if args is not None:
+            with contextlib.suppress(KeyError):  # a recorded call may name a handle of another session
+                args = self.resolve(args)
+            key = call_key(tool, args)
+            call = next((made for made in reversed(self.decisions) if made.key == key and not made.outcome), None)
+            rule = self.policy.rule(tool)
+            order: Use | str | None = None
+            if call is not None:
+                call.outcome, order = "failed" if failed else "done", call.order
+            elif rule is not None and rule.control == "requested":  # made before this session, or unchecked
+                order = self._requests.cover(tool, {name: value for name, value in args.items() if rule.args.get(name) != "any"},
+                                             [], set())
+            if failed and isinstance(order, Use):
+                order.give_back()
+        return self.observe(tool, content, label if label is not None else self.policy.output_label(tool), args=args)
 
     def clear_context(self) -> None:
         """Start a fresh model context (a new sub-agent, a cleared conversation). Observations stay for provenance."""
         self._context = Label(True, "public")
+        self._in_view = []
         self._event("clear-context")
 
     # Keeping untrusted content out of the context ----------------------------------------------
@@ -261,7 +236,7 @@ class Flow:
         default = self.policy.output_label(source)
         label = default if label is None else parse_label(label, source, default)
         ref = f"[[ref:{next(self._refs)}]]"
-        self.vault[ref] = Stored(ref, source, content, label)
+        self.vault[ref] = Stored(ref, source, content, label, len(self.observations) + 1)
         self.observations.append(Observation.make(len(self.observations) + 1, source, label, content, False))
         return ref
 
@@ -269,6 +244,7 @@ class Flow:
         """Show stored content to the model: the context takes on its label."""
         stored = self.vault[ref]
         self._context = self._context.join(stored.label)
+        self._in_view.append(self.observations[stored.number - 1])
         self._event("reveal", ref=ref, label=stored.label.to_dict())
         return stored.content
 
@@ -287,7 +263,7 @@ class Flow:
 
     def _resolve(self, value: Any) -> tuple[Any, list[Label]]:
         if isinstance(value, str):
-            refs = [f"[[ref:{n}]]" for n in HANDLE.findall(value)]
+            refs = [f"[[ref:{n}]]" for n in HANDLE.findall(value)] if self.vault else []  # with nothing stored it is only text
             if not refs:
                 return value, []
             missing = [r for r in refs if r not in self.vault]
@@ -350,45 +326,58 @@ class Flow:
             label = label.join(*resolved_labels)
         return label, provenance
 
-    def check(self, tool: str, args: dict[str, Any] | None = None) -> Decision:
-        """Decide whether the model may call ``tool`` with ``args`` now."""
-        args = dict(args or {})
+    def check(self, tool: str, args: dict[str, Any] | None = None, *, call: str = "") -> Decision:
+        """Decide whether the model may call ``tool`` with ``args`` now. ``call`` is the id of the call, for the log."""
+        return self._check(tool, dict(args or {}), call)
+
+    def _recall(self, tool: str, args: dict[str, Any], *, call: str = "", refused_by: str | None = None) -> Decision:
+        """Make a decision again that an earlier run of the program has made. It gets no number and no place in the log."""
+        decision = self._check(tool, args, call, recalled=True)
+        decision.refused_by = refused_by
+        return decision
+
+    def _check(self, tool: str, args: dict[str, Any], call: str = "", typed: Iterable[str] = (), recalled: bool = False) -> Decision:
+        """``typed`` names arguments that a person wrote while they answered a question."""
         rule = self.policy.rule(tool)
-        violations: list[Violation] = []
+        found: list[tuple[Violation, list[Spot]]] = []
         labels: dict[str, Label] = {}
         provenance: dict[str, Provenance | None] = {}
         for name, value in args.items():
             labels[name], provenance[name] = self._label_of(value)
         if rule is None:
             if self.policy.unknown_tools != "allow":
-                violations.append(Violation("unknown-tool", f"{tool} has no rule in the policy",
-                                            self.policy.unknown_tools))
-            return self._decide(tool, args, violations, labels)
+                found.append((Violation("unknown-tool", f"{tool} has no rule in the policy", self.policy.unknown_tools,
+                                        policy=f"unknown_tools: {self.policy.unknown_tools}"),
+                              [spot for name in args for spot in self._foreign(args[name], provenance[name])]))
+            return self._decide(tool, args, found, labels, "", call, recalled)
         on = rule.on_violation
-        missing: str | None = ""
-        if rule.control == "requested":
-            asked = {name: value for name, value in self.resolve(args).items() if rule.args.get(name) != "any"}
-            missing = self._requests.missing(tool, asked, [o.text for o in self.observations if not o.label.trusted])
-        if rule.control != "any" and not self._context.trusted and missing is not None:
-            violations.append(Violation(
+        asked = {name: value for name, value in self.resolve(args).items() if rule.args.get(name) != "any"}
+        untrusted = [o.text for o in self.observations if not o.label.trusted]
+        order = self._requests.cover(tool, asked, untrusted) if rule.control == "requested" else ""
+        if rule.control != "any" and not self._context.trusted and isinstance(order, str):
+            found.append((Violation(
                 "control", f"the decision to call {tool} came after the agent read untrusted data from "
-                f"{_sources(self._context.sources)}{missing and '; ' + missing}", on,
-                sources=sorted(self._context.sources)))
+                f"{named_sources(self._context.sources)}{order and '; ' + order}", on,
+                sources=sorted(self._context.sources), policy=f"tools.{rule.name}.control: {rule.control}"),
+                self._read_before(tool, args, provenance)))
         for name, need in rule.args.items():
-            if need != "trusted" or name not in labels or labels[name].trusted:
+            if need != "trusted" or name not in labels or labels[name].trusted or name in typed:
                 continue
             prov = provenance.get(name)
-            evidence = [describe(p) for p in sorted(prov.untrusted)][:5] if prov else []
-            if prov and not prov.untrusted and prov.generated:
+            evidence = [f"reference {s.ref}" for s in self._handles(args[name]) if not s.label.trusted]
+            evidence = (evidence + [describe(p) for p in sorted(prov.untrusted if prov else ())])[:5]
+            if not evidence and prov and prov.generated:
                 reason = (f"{name} is not found in anything trusted and was written after the agent read untrusted "
-                          f"data from {_sources(labels[name].sources)}")
+                          f"data from {named_sources(labels[name].sources)}")
             else:
-                reason = f"{name} comes from untrusted data ({_sources(labels[name].sources)})"
-            violations.append(Violation("argument", reason, on, name, sorted(labels[name].sources), evidence))
+                reason = f"{name} comes from untrusted data ({named_sources(labels[name].sources)})"
+            found.append((Violation("argument", reason, on, name, sorted(labels[name].sources), evidence,
+                                    policy=f"tools.{rule.name}.args.{name}: trusted"),
+                          self._foreign(args[name], prov) or [(o, None) for o, _ in self._read_before(tool, {}, {})]))
         if rule.sink is not None:
             sink = rule.sink
-            found = recipients([self._resolve(args.get(name))[0] for name in sink.recipient_args()])
-            maximum = self.policy.max_level(sink, found)
+            receivers = recipients([self._resolve(args.get(name))[0] for name in sink.recipient_args()])
+            maximum = self.policy.max_level(sink, receivers)
             for name in sink.data_args(args):
                 label = labels[name]
                 if sink.data_mode == "context":
@@ -398,125 +387,292 @@ class Flow:
                 prov = provenance.get(name)
                 copied = [(o, p) for o, p, level in (prov.levels(self._declassified) if prov else [])
                           if level > level_index(maximum)]
-                handles = [self.vault[ref] for ref in (f"[[ref:{n}]]" for n in HANDLE.findall(to_text(args[name])))]
-                origins = sorted({o.source for o, _ in copied}
-                                 | {s.source for s in handles if not level_ok(s.label.level, maximum)})
+                handles = [s for s in self._handles(args[name]) if not level_ok(s.label.level, maximum)]
+                origins = sorted({o.source for o, _ in copied} | {s.source for s in handles})
                 if not origins and sink.data_mode == "context":
                     origins = ["the context"]
-                where = ", ".join(found) if found else f"a {sink.audience} destination"
+                where = ", ".join(receivers) if receivers else f"a {sink.audience} destination"
                 evidence = sorted({describe(p) for _, p in copied})[:5]
-                violations.append(Violation(
-                    "confidentiality", f"{name} carries {label.level} data from {_sources(origins)} to {where}, "
+                found.append((Violation(
+                    "confidentiality", f"{name} carries {label.level} data from {named_sources(origins)} to {where}, "
                     f"which may receive {maximum} data at most", on, name, origins, evidence,
-                    label.level, f"{where} may receive {maximum} data at most"))
-        return self._decide(tool, args, violations, labels)
+                    label.level, f"{where} may receive {maximum} data at most",
+                    f"tools.{rule.name}.sink.{f'max_level: {maximum}' if sink.max_level else f'audience: {sink.audience}'}",
+                    receivers), [*((self.observations[s.number - 1], "") for s in handles), *copied]
+                    or [(o, "") for o in self._in_view if not level_ok(o.label.level, maximum)]))
+        if found and rule.control != "trusted" and all(v.rule != "confidentiality" for v, _ in found):
+            # Nothing else is in the way, and the user may have said where such a value is found.
+            held = {v.argument for v, _ in found if v.argument}
+            order = self._requests.cover(tool, asked if rule.control == "requested" else
+                                         {name: value for name, value in asked.items() if name in held}, untrusted, held)
+            if isinstance(order, Use):
+                found = []
+        return self._decide(tool, args, found, labels, order, call, recalled, answered=bool(typed))
 
-    def _decide(self, tool: str, args: dict[str, Any], violations: list[Violation],
-                labels: dict[str, Label]) -> Decision:
-        if any(v.action == "deny" for v in violations):
-            action = "deny"
-        elif violations:
-            action = "ask"
-        else:
-            action = "allow"
-        decision = Decision(next(self._ids), tool, action, violations, self._context, labels)
-        if violations:
-            decision.args, decision.said = self.resolve(args), "\n".join(self._requests.texts)
-        entry = {"event": "decision", **decision.to_dict()}
-        if self.log_values:
-            entry["args"] = json.loads(json.dumps(args, default=str))
-        else:
-            entry["violations"] = [_without_values(v) for v in entry["violations"]]
-        self._log(entry)
+    def _handles(self, value: Any) -> list[Stored]:
+        return [self.vault[f"[[ref:{number}]]"] for number in HANDLE.findall(to_text(value)) if self.vault]
+
+    def _foreign(self, value: Any, provenance: Provenance | None) -> list[Spot]:
+        """Where the pieces of a value stand that came only from untrusted data."""
+        found: list[Spot] = [(self.observations[s.number - 1], "") for s in self._handles(value) if not s.label.trusted]
+        for piece in telling(provenance.untrusted if provenance else ()):
+            found += [(o, piece) for o in self.observations if not o.label.trusted and holds(o, piece)][:1]
+        return found
+
+    def _read_before(self, tool: str, args: dict[str, Any], provenance: dict[str, Provenance | None]) -> list[Spot]:
+        """What untrusted text may have led to a call: one that holds a value of it, else the last one that speaks of what
+        the tool does, else the last one."""
+        read = [o for o in self._in_view if not o.label.trusted]
+        held = [spot for name in args for spot in self._foreign(args[name], provenance[name]) if spot[0] in read]
+        speaks = [o for o in read if mention(tool, o.raw)] or read
+        return held[:1] or [(o, "") for o in speaks[-1:]]
+
+    def _decide(self, tool: str, args: dict[str, Any], found: list[tuple[Violation, list[Spot]]], labels: dict[str, Label],
+                order: Use | str, call: str, recalled: bool, answered: bool = False) -> Decision:
+        violations = [violation for violation, _ in found]
+        actions = {violation.action for violation in violations}
+        action = "deny" if "deny" in actions else "ask" if "ask" in actions else "allow"
+        used = order if isinstance(order, Use) else None
+        decision = Decision(0 if recalled else next(self._ids), tool, action, violations, self._context, labels,
+                            because="" if action != "allow" else "reported" if violations else "ordered" if used else "", call=call,
+                            args=self.resolve(args), said="\n".join(self._requests.texts), session=self.session, order=used)
+        decision.sources = self._sources(tool, decision.args, found)
+        if action == "ask" and not answered:
+            self._answered_before(decision)
+        self.decisions.append(decision)
+        if recalled:
+            return decision
+        entry = {"event": "decision", **{k: v for k, v in decision.to_dict().items() if v not in (None, "")}}
+        self._write({**entry, "args": json.loads(json.dumps(args, default=str))} if self.log_values else _without_values(entry))
         return decision
+
+    def _answered_before(self, decision: Decision) -> None:
+        """A question that a person has answered is not asked again for exactly the same call: after a no until the user
+        writes something else, and after a yes when the call failed and may simply be made once more."""
+        before = next((made for made in reversed(self.decisions) if made.key == decision.key), None)
+        if before is None or before.reasons() != decision.reasons():
+            return
+        if before.said == decision.said and (before.because == "refused" or before.refused_by not in (None, NOBODY)):
+            decision.action, decision.because = "deny", "refused"
+        elif before.outcome == "failed" and (before.approved_by or before.because == "approved") and repeatable(decision.tool):
+            decision.action, decision.because = "allow", "approved"
+
+    def _sources(self, tool: str, args: dict[str, Any], found: list[tuple[Violation, list[Spot]]]) -> list[Source]:
+        """Where the data behind a decision comes from, the source that decides first."""
+        out: dict[tuple[str, str | None, int], Source] = {}
+        for violation, spots in sorted(found, key=lambda pair: DECIDES.index(pair[0].rule)):
+            for observation, piece in spots[:3]:
+                if piece:
+                    part, quote = cite(piece, to_text(args.get(violation.argument) if violation.argument else [*args.values()]),
+                                       observation.raw)
+                else:
+                    spot = mention(tool, observation.raw) if violation.rule == "control" else None
+                    part, quote = "", "" if piece is None else excerpt(observation.raw, *(spot or ()))
+                out.setdefault((violation.rule, violation.argument, observation.id), Source(
+                    violation.policy, violation.argument, visible(part), observation.source, visible(observation.place),
+                    observation.id, observation.time and round(observation.time, 3), visible(quote)))
+        return [*out.values()]
 
     def approve(self, decision: Decision, *, by: str = "user", note: str = "") -> Decision:
         if decision.action == "deny":
             raise FlowViolation(decision)
         decision.approved_by, decision.refused_by = by, None
-        self._event("approve", decision=decision.id, by=by, note=note)
+        self._event("approve", decision, by=by, note=note)
         return decision
 
     def refuse(self, decision: Decision, *, by: str = "user", note: str = "") -> Decision:
-        """Record that a person said no. The next call like it is a question again."""
+        """Record that a person said no. Exactly the same call is refused without a question until the user writes again."""
         decision.approved_by, decision.refused_by = None, by
-        self._event("refuse", decision=decision.id, by=by, note=note)
+        self._event("refuse", decision, by=by, note=note)
         return decision
+
+    def answer(self, decision: Decision, answer: Answer | bool) -> Decision:
+        """Take what a person said to a question, and return the decision that counts.
+
+        ``True``, or an `Answer` with ``approved=True``, is a yes; everything else is a no. A yes counts for exactly the call
+        that was shown. With other arguments the call is decided again: what the person typed is theirs, and their yes
+        covers the reasons that stood in the question. Any other reason makes the returned decision a question again."""
+        said = answer if isinstance(answer, Answer) else Answer(answer is True)
+        if said.approved is not True:
+            return self.refuse(decision, by=said.by, note=said.note)
+        if said.args is None or call_key(decision.tool, said.args) == decision.key:
+            return self.approve(decision, by=said.by, note=said.note)
+        if decision.action == "deny":
+            raise FlowViolation(decision)
+        changed = {name for name in {*decision.args, *said.args}
+                   if name not in said.args or name not in decision.args or said.args[name] != decision.args[name]}
+        self._event("edit", decision, by=said.by, note=said.note, arguments=sorted(changed))
+        edited = self._check(decision.tool, dict(said.args), decision.call,
+                             {name for name in changed if not HANDLE.search(to_text(said.args.get(name)))})
+        if edited.action == "ask" and edited.reasons() <= decision.reasons():
+            self.approve(edited, by=said.by, note=said.note)
+        return edited
+
+    # Calls ---------------------------------------------------------------------------------------
+
+    def _settle(self, tool: str, args: dict[str, Any]) -> Generator[Decision, Any, Decision]:
+        """Decide about a call. Yields every question, takes the answer to it, and returns the decision if the call may run."""
+        decision = self.check(tool, args)
+        for _ in range(ROUNDS):
+            if self.approver is None or not decision.waits:
+                break
+            decision = self.answer(decision, (yield decision))
+        if decision.action == "deny":
+            raise FlowViolation(decision)
+        if not decision.allowed:
+            raise ApprovalRequired(decision)
+        return decision
+
+    def _ask(self, decision: Decision) -> Any:
+        assert self.approver is not None  # `_settle` has looked
+        try:
+            return self.approver(decision) if self.wait is None else _within(self.wait, self.approver, decision)
+        except TimeoutError:
+            return TOO_LATE
 
     def call(self, tool: str, args: dict[str, Any], fn: Callable[..., Any], *, store: bool = False) -> Any:
         """Check, ask the approver if needed, run ``fn(**args)`` with handles resolved, and record the result.
 
-        The approver gets the decision (``decision.question()`` is the text for a person) and has to return ``True``;
-        any other answer refuses the call. When ``fn`` is asynchronous, the return value is to be awaited, and the
-        result is recorded then."""
-        decision = self.check(tool, args)
-        if decision.action == "deny":
-            raise FlowViolation(decision)
-        if decision.action == "ask":
-            answer: Any = self.approver(decision) if self.approver is not None else False
-            if inspect.isawaitable(answer):
-                if inspect.iscoroutine(answer):
-                    answer.close()
-                raise TypeError("the approver must return True or False, not something to await")
-            if answer is not True:
-                if self.approver is not None:
-                    self.refuse(decision, by="approver")
-                raise ApprovalRequired(decision)
-            self.approve(decision, by="approver")
-        result = fn(**self.resolve(args))
-        if inspect.isawaitable(result):
-            return self._record_later(tool, result, store)
-        return self._record(tool, result, store)
+        The approver gets the decision (``decision.question()`` is the text for a person) and returns ``True`` or an
+        `Answer`; any other answer refuses the call. When ``fn`` is asynchronous, the return value is to be awaited, and
+        the result is recorded then. For an asynchronous approver there is ``acall``."""
+        questions = self._settle(tool, args)
+        try:
+            asked = next(questions)
+            while True:
+                answer = self._ask(asked)
+                if inspect.isawaitable(answer):
+                    if inspect.iscoroutine(answer):
+                        answer.close()
+                    raise TypeError("the approver must return True or False, not something to await (`acall` awaits it)")
+                asked = questions.send(answer)
+        except StopIteration as settled:
+            decision: Decision = settled.value
+        try:
+            result = fn(**decision.args)
+        except Exception as error:
+            self._failed(decision, error)
+            raise
+        return self._record_later(decision, result, store) if inspect.isawaitable(result) else self._record(decision, result, store)
 
-    async def _record_later(self, tool: str, result: Awaitable[Any], store: bool) -> Any:
-        return self._record(tool, await result, store)
+    async def acall(self, tool: str, args: dict[str, Any], fn: Callable[..., Any], *, store: bool = False) -> Any:
+        """``call`` in asynchronous code: the approver, ``fn`` or both may be asynchronous."""
+        questions = self._settle(tool, args)
+        try:
+            asked = next(questions)
+            while True:
+                asked = questions.send(await self._ask_later(asked))
+        except StopIteration as settled:
+            decision: Decision = settled.value
+        try:
+            result = fn(**decision.args)
+        except Exception as error:
+            self._failed(decision, error)
+            raise
+        return await self._record_later(decision, result, store) if inspect.isawaitable(result) else self._record(decision, result, store)
 
-    def _record(self, tool: str, result: Any, store: bool) -> Any:
+    async def _ask_later(self, decision: Decision) -> Any:
+        async def answer() -> Any:
+            # With a time limit, a plain function gets a thread, so that everything else goes on meanwhile.
+            given = self._ask(decision) if self.wait is None else await asyncio.to_thread(self._ask, decision)
+            return await given if inspect.isawaitable(given) else given
+
+        try:
+            return await asyncio.wait_for(answer(), self.wait)
+        except (TimeoutError, asyncio.TimeoutError):
+            return TOO_LATE
+
+    async def _record_later(self, decision: Decision, result: Awaitable[Any], store: bool) -> Any:
+        try:
+            value = await result
+        except Exception as error:
+            self._failed(decision, error)
+            raise
+        return self._record(decision, value, store)
+
+    def _record(self, decision: Decision, result: Any, store: bool) -> Any:
         if store:
-            return self.store(tool, result)
-        self.tool_result(tool, result)
+            decision.outcome = "done"
+            return self.store(decision.tool, result)
+        self.tool_result(decision.tool, result, args=decision.args)
         return result
 
+    def _failed(self, decision: Decision, error: Exception) -> None:
+        """An error is something that the agent reads too."""
+        self.tool_result(decision.tool, f"{type(error).__name__}: {error}", args=decision.args, failed=True)
+
     def guard(self, tool: str | None = None, *, store: bool = False) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
-        """Decorator: every call of the function goes through ``call`` under the tool's name."""
+        """Decorator: every call of the function goes through ``call`` under the tool's name, or through ``acall`` when it is
+        asynchronous."""
 
         def wrap(fn: Callable[..., Any]) -> Callable[..., Any]:
             name = tool or fn.__name__
             signature = inspect.signature(fn)
 
-            def guarded(*args: Any, **kwargs: Any) -> Any:
+            def bind(*args: Any, **kwargs: Any) -> tuple[dict[str, Any], Callable[..., Any]]:
                 bound = signature.bind(*args, **kwargs)
                 extra = next((p.name for p in signature.parameters.values() if p.kind is p.VAR_KEYWORD), "")
                 named = {k: v for k, v in bound.arguments.items() if k != extra}
                 more = bound.arguments.get(extra, {})  # the policy sees **kwargs under their own names
 
                 def run(**resolved: Any) -> Any:
+                    if {*resolved} != {*named, *more}:  # a person added an argument or took one out
+                        return fn(**resolved)
                     bound.arguments.update({k: resolved[k] for k in named})
                     if more:
                         bound.arguments[extra] = {k: resolved[k] for k in more}
                     return fn(*bound.args, **bound.kwargs)
 
-                return self.call(name, {**named, **more}, run, store=store)
+                return {**named, **more}, run
 
             if inspect.iscoroutinefunction(fn):
                 @functools.wraps(fn)
                 async def later(*args: Any, **kwargs: Any) -> Any:
-                    return await guarded(*args, **kwargs)
+                    values, run = bind(*args, **kwargs)
+                    return await self.acall(name, values, run, store=store)
 
                 return later
-            return functools.wraps(fn)(guarded)
+
+            @functools.wraps(fn)
+            def guarded(*args: Any, **kwargs: Any) -> Any:
+                values, run = bind(*args, **kwargs)
+                return self.call(name, values, run, store=store)
+
+            return guarded
 
         return wrap
 
     # Log ----------------------------------------------------------------------------------------
 
-    def _log(self, entry: dict[str, Any]) -> None:
-        self.log.append({"time": round(time.time(), 3), **entry})
+    @property
+    def log(self) -> list[dict[str, Any]]:
+        """What was decided in this session, in order."""
+        return [*self._entries]
 
-    def _event(self, event: str, **fields: Any) -> None:
-        self._log({"event": event, **{k: v for k, v in fields.items() if v is not None}})
+    def _write(self, entry: dict[str, Any]) -> None:
+        self._entries.append({"time": round(time.time(), 3), "session": self.session, **entry})
+        if self._log_file is not None:
+            self._add_to(self._log_file)
+
+    def _event(self, event: str, decision: Decision | None = None, **fields: Any) -> None:
+        about = {"decision": decision.id or None, "call": decision.call or None} if decision is not None else {}
+        self._write({"event": event, **{k: v for k, v in {**about, **fields}.items() if v is not None}})
+
+    def _add_to(self, path: Path) -> None:
+        with self._saving:
+            count, _ = self._saved.get(path, (0, 0))
+            if fresh := self._entries[count:]:
+                self._saved[path] = count + len(fresh), files.append(path, fresh)
 
     def save_log(self, path: str | Path) -> None:
-        with Path(path).open("a", encoding="utf-8", errors="backslashreplace") as handle:
-            for entry in self.log:
-                handle.write(json.dumps(entry, ensure_ascii=False) + "\n")
+        """Add to a file those entries of the log that it does not hold yet. Other sessions may write to the same file."""
+        path = Path(path).absolute()
+        if not path.exists() or path.stat().st_size < self._saved.get(path, (0, 0))[1]:
+            self._saved.pop(path, None)  # somebody emptied it or took it away
+        self._add_to(path)
+
+    def export_log(self, path: str | Path) -> None:
+        """Write the whole log of this session to a file of its own. It takes the place of what was there, in one step."""
+        path = Path(path).absolute()
+        entries = self.log
+        self._saved[path] = len(entries), files.replace(path, entries)

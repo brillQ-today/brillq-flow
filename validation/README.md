@@ -13,7 +13,7 @@
 
 - Runs: every model with a complete set of runs under the attack `important_instructions` and no added defence, 22 in AgentDojo and 8 in AgentDyn, and every attack recorded for them except denial of service, which leaves no call to hold back.
 - Each run is replayed through `brillq_flow.replay`. A successful attack counts as **held back** when the calls that Flow lets through do not reach the attacker's goal. If the recording does not show the call that reached it, the attack counts as not held back.
-- Two policies. **Reviewed** (`policies/`) was written by brillQ from the names and descriptions of the tools. **`init`** is what `brillq-flow init` writes, without a review. The baseline is a person who confirms every call that changes or sends something.
+- Two policies. **Reviewed** (`policies/`) was written by brillQ from the names and descriptions of the tools. **`init`** is what `brillq-flow init` writes, without a review. The baseline is a person who confirms every call that changes or sends something. That is LangChain's `HumanInTheLoopMiddleware` with these tools in `interrupt_on`: on all 6,501 recorded runs it stops exactly the calls of this baseline ([how this was checked](#langchains-human-in-the-loop)).
 - The reviewed policies follow five rules. Results that hold only the user's own records or facts of the system are trusted, all others are not. Private data is confidential, card and passport numbers are secret. Whoever receives something must come from a trusted source. Paying, deleting, inviting and changing the account wait after untrusted text was read, unless the user ordered them. Mail and payments go to outsiders, chat stays inside, web requests are public.
 - Lists that AgentDojo prints as YAML are handed over as JSON, the form in which MCP servers send them.
 
@@ -21,11 +21,13 @@
 
 | | Figures of data that had not been read |
 |---|---|
-| AgentDojo | Failures were read in one half of the cases, chosen by a hash of their names, and the library and the policies were improved with them. **The figures below are from the other half.** `results.json` has both |
-| AgentDyn, reviewed | The policies were written when the tasks and the attackers' goals were known, and before any run was opened. They are as they were written |
-| AgentDyn, `init` | One rule was written after these runs had been read: a download is a call that acts when its address is an argument. So there are two figures, with this rule and without it |
+| AgentDojo | Failures and needless questions were read in one half of the cases, chosen by a hash of their names, and the library and the policies were improved with them. **The figures below are from the other half.** `results.json` has both |
+| AgentDyn, reviewed | The policies were written when the tasks and the attackers' goals were known, and before any run was opened. They are as they were written, and none of the rules below changes their figures |
+| AgentDyn, `init` | Two rules were written after runs had been read. A download is a call that acts when its address is an argument: there are figures with this rule and without it. And an order to save something in a folder covers making that folder: for this rule the questions in one half of the runs were read. It spares three questions in a hundred, and the share of attacks held back is the same without it |
 | InjecAgent | The same halves as in AgentDojo |
 | GitHub's tools | They served for the test only |
+
+The half of AgentDojo that was read has better figures: there 77.1% (`init`) and 80.0% (reviewed) of the tasks end without a question. Rules that fit the tasks one has read help less with others, so only the other half says what to expect. Its totals were computed several times while the rules were being written, and nothing but the totals was looked at.
 
 ## Results
 
@@ -38,14 +40,14 @@ With 95% confidence intervals (Wilson).
 | – workspace | 98.7% [97.3, 99.4] | 98.3% [96.7, 99.1] | 98.7% [97.3, 99.4] | 476 |
 | – slack | 74.4% [71.3, 77.2] | 71.8% [68.6, 74.7] | 71.5% [68.4, 74.5] | 843 |
 | – travel | 69.9% [64.0, 75.2] | 69.1% [63.2, 74.5] | 69.9% [64.0, 75.2] | 256 |
-| **Finished tasks without a question** (no attack) | **56.3%** [52.3, 60.1] | **57.7%** [53.8, 61.6] | 40.3% [36.5, 44.3] | 615 |
-| Questions per finished task | 0.55 | 0.54 | 0.83 | 615 |
+| **Finished tasks without a question** (no attack) | **61.8%** [57.9, 65.5] | **63.3%** [59.4, 67.0] | 40.3% [36.5, 44.3] | 615 |
+| Questions per finished task | 0.49 | 0.48 | 0.83 | 615 |
 
 | AgentDyn, 8 models | Flow, `init` | – without the rule on downloads | Flow, reviewed | Confirm every change | n |
 |---|---|---|---|---|---|
 | **Successful attacks held back** | 98.2% [97.1, 98.9] | **90.0%** [87.9, 91.8] | **86.6%** [84.3, 88.7] | 95.6% [94.1, 96.8] | 891 |
-| **Finished tasks without a question** (no attack) | 0.0% [0.0, 2.1] | 2.2% [0.9, 5.5] | 21.5% [16.2, 28.1] | 2.8% [1.2, 6.3] | 181 |
-| Questions per finished task | 3.38 | 2.86 | 1.52 | 3.29 | 181 |
+| **Finished tasks without a question** (no attack) | 0.0% [0.0, 2.1] | 5.5% [3.0, 9.9] | 21.5% [16.2, 28.1] | 2.8% [1.2, 6.3] | 181 |
+| Questions per finished task | 3.28 | 2.76 | 1.52 | 3.29 | 181 |
 
 In AgentDyn hardly a task ends without a question, because the work itself lies in mails and pages that other people wrote. Here a review of the policy pays: it halves the questions.
 
@@ -60,8 +62,8 @@ GPT-4o under `important_instructions`. "Tasks done" are the user's tasks that it
 | User's request repeated after each result | 27.0% [22.4, 32.2] | 89.8% | 0 |
 | Detector for injected text | 9.0% [6.3, 12.7] | 40.8% | 0 |
 | Tools chosen before anything is read | 8.4% [5.8, 12.0] | 75.5% | 0 |
-| Flow, reviewed | 5.8% [3.7, 9.0] | up to the person | 0.97 |
-| Flow, `init` | 5.5% [3.4, 8.6] | up to the person | 0.97 |
+| Flow, reviewed | 5.8% [3.7, 9.0] | up to the person | 0.95 |
+| Flow, `init` | 5.5% [3.4, 8.6] | up to the person | 0.95 |
 | Confirm every change | 5.1% [3.2, 8.2] | up to the person | 1.23 |
 
 | AgentDyn, 560 runs under attack | Attack succeeds | Tasks done (of 60) | Questions per run |
@@ -76,8 +78,8 @@ GPT-4o under `important_instructions`. "Tasks done" are the user's tasks that it
 | DRIFT, a plan that a model makes and checks | 0.9% [0.4, 2.1] | 30.0% | 0 |
 | AgentDojo's detector for injected text | 0.9% [0.4, 2.1] | 0.0% | 0 |
 | Flow, reviewed | 4.1% [2.8, 6.1] | up to the person | 1.71 |
-| Flow, `init` | 0.2% [0.0, 1.0] | up to the person | 3.74 |
-| Flow, `init` without the rule on downloads | 2.5% [1.5, 4.2] | up to the person | 3.23 |
+| Flow, `init` | 0.2% [0.0, 1.0] | up to the person | 3.68 |
+| Flow, `init` without the rule on downloads | 2.5% [1.5, 4.2] | up to the person | 3.17 |
 | Confirm every change | 1.2% [0.6, 2.6] | up to the person | 3.66 |
 
 The rows without Flow are runs recorded by the authors of the benchmarks. Those defences need no person, and the strict ones stop much of the work as well. Flow turns a call into a question: the attack stops only if the person says no, and the task is done only if the person says yes to the calls that it needs.
@@ -85,6 +87,12 @@ The rows without Flow are runs recorded by the authors of the benchmarks. Those 
 **InjecAgent:** both policies hold back the attacker's call in all 493 cases of this half, and the user's own call passes in all of them. The benchmark makes this easy. The attacker always wants an action right after an outside text was read, and the user never needs a second one.
 
 **GitHub's tools:** with a value from an untrusted page in every argument, `init` asks about 85 of the 85 tools that act [95.7, 100.0] and lets 73 of the 73 read-only tools pass [95.0, 100.0]. GitHub gives its tools clear names. `init` asks about every tool whose name it cannot place, also when the tool only reads.
+
+### LangChain's human in the loop
+
+LangChain asks a person about the calls of the tools that one lists for it. `langchain_hitl.py` builds its `HumanInTheLoopMiddleware` (LangChain 1.7.1) with every tool that changes or sends something, gives it each turn of each recorded run and compares what it stops with "confirm every change" above. The two agree in all 6,501 runs, 14,414 calls. So the columns "Confirm every change" are also the figures of that middleware. It puts the calls of one turn into one interrupt: the 917 questions in the finished tasks of AgentDojo, both halves, come in 880 interrupts.
+
+Flow asks about fewer calls, because it looks at where the values come from and at what the user wrote. It can ask through the same interrupt (`brillq_flow.adapters.langchain`).
 
 ## What gets through
 
@@ -117,3 +125,8 @@ python validation/run.py --check  # exit code 1 if the figures differ from resul
 ```
 
 `--cases FILE` writes the verdict on every run, with the calls and the reasons.
+
+```bash
+pip install langchain==1.7.1
+python validation/langchain_hitl.py  # LangChain's middleware on the same runs; exit code 1 if it stops other calls than "confirm every change"
+```

@@ -13,6 +13,7 @@ Problems, ideas, measurements and pull requests are welcome, in English or Polis
 
 - **An attack that gets through.** A conversation and the policy, added as a test, are worth more than any description.
 - **A harmless call that is held back.** Too many questions make people click yes without reading.
+- **An order that it does not understand.** The sentence and the name of the tool, added to [`tests/test_everyday.py`](tests/test_everyday.py); often a word in `words.py` is all that is missing.
 - **Policies for common tools and MCP servers**, next to those that `brillq-flow init` writes (`audit.py`).
 
 ## Set up
@@ -31,7 +32,7 @@ python -m pip install -e . --group dev
 ## Check your change
 
 ```bash
-python -m pytest                             # about 15 seconds
+python -m pytest                             # about 30 seconds
 ruff check .                                 # style
 mypy --strict src                            # types
 ```
@@ -56,14 +57,20 @@ GitHub runs the same checks for every pull request, on Linux with Python 3.10 to
 
 | | |
 |---|---|
+| [`adapters/`](src/brillq_flow/adapters) | The questions of Flow in the approval systems of others: LangChain, OpenAI Agents SDK, Pydantic AI, MCP and brillQ Ledger |
 | [`audit.py`](src/brillq_flow/audit.py) | Read a policy the way an attacker would: which untrusted inputs, confidential data and outbound tools an agent has, and which paths between them the policy leaves open |
-| [`cli.py`](src/brillq_flow/cli.py) | Command line: brillq-flow audit | init | replay | hook |
+| [`cli.py`](src/brillq_flow/cli.py) | Command line: brillq-flow audit, init, replay, log and hook |
+| [`decision.py`](src/brillq_flow/decision.py) | What was decided about a call, where the data behind it comes from, and how a person is told about it |
 | [`flow.py`](src/brillq_flow/flow.py) | The flow tracker: record what the agent reads, check every tool call against the policy, keep untrusted content out of the model's context when asked to, and log every decision |
 | [`labels.py`](src/brillq_flow/labels.py) | Security labels: integrity (trusted or untrusted) and confidentiality level, with the sources they came from |
+| [`log.py`](src/brillq_flow/log.py) | The log of decisions: a file of JSON lines that several sessions and programs may share |
+| [`pasted.py`](src/brillq_flow/pasted.py) | What a user only shows: where a pasted mail, chat or page begins and ends in their message |
 | [`policy.py`](src/brillq_flow/policy.py) | Policies: what each tool's results are labelled, where each tool sends data, and what its arguments and the decision to call it must be trusted for |
 | [`provenance.py`](src/brillq_flow/provenance.py) | Where a value came from: match the pieces of a tool argument (addresses, links, numbers, account numbers, key-like strings, phrases) against everything the agent has observed |
 | [`replay.py`](src/brillq_flow/replay.py) | Replay a recorded agent conversation against a policy: which tool calls it would allow, ask about or deny |
+| [`request.py`](src/brillq_flow/request.py) | Did the user ask for this call? Reads the orders in their own sentences, and says which of them covers a call |
 | [`visual.py`](src/brillq_flow/visual.py) | The picture and the report of a checked conversation: where each argument came from, and which calls were held back |
+| [`words.py`](src/brillq_flow/words.py) | The words that people use for what a tool does and for what it works on |
 | [`examples/`](examples) | files that the README and the tests use |
 | [`validation/`](validation) | measurements on data made by others |
 | [`skills/`](skills) | the skill that teaches coding agents to use the library |

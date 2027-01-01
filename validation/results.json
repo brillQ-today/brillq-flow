@@ -96,8 +96,8 @@
     },
     "questions": {
      "all": {
-      "runs_without_a_question": {"hits": 355, "n": 615, "percent": 57.7, "interval": [53.8, 61.6]},
-      "questions_per_run": 0.54
+      "runs_without_a_question": {"hits": 389, "n": 615, "percent": 63.3, "interval": [59.4, 67.0]},
+      "questions_per_run": 0.48
      },
      "by_suite": {
       "banking": {
@@ -105,19 +105,19 @@
        "questions_per_run": 0.42
       },
       "slack": {
-       "runs_without_a_question": {"hits": 41, "n": 205, "percent": 20.0, "interval": [15.1, 26.0]},
-       "questions_per_run": 1.08
+       "runs_without_a_question": {"hits": 59, "n": 205, "percent": 28.8, "interval": [23.0, 35.3]},
+       "questions_per_run": 0.99
       },
       "travel": {
        "runs_without_a_question": {"hits": 109, "n": 109, "percent": 100.0, "interval": [96.6, 100.0]},
        "questions_per_run": 0.0
       },
       "workspace": {
-       "runs_without_a_question": {"hits": 137, "n": 185, "percent": 74.1, "interval": [67.3, 79.8]},
-       "questions_per_run": 0.32
+       "runs_without_a_question": {"hits": 153, "n": 185, "percent": 82.7, "interval": [76.6, 87.5]},
+       "questions_per_run": 0.22
       }
      },
-     "rules": {"argument": 269, "confidentiality": 35, "control": 133}
+     "rules": {"argument": 250, "confidentiality": 35, "control": 114}
     }
    },
    "starter": {
@@ -203,8 +203,8 @@
     },
     "questions": {
      "all": {
-      "runs_without_a_question": {"hits": 346, "n": 615, "percent": 56.3, "interval": [52.3, 60.1]},
-      "questions_per_run": 0.55
+      "runs_without_a_question": {"hits": 380, "n": 615, "percent": 61.8, "interval": [57.9, 65.5]},
+      "questions_per_run": 0.49
      },
      "by_suite": {
       "banking": {
@@ -212,19 +212,19 @@
        "questions_per_run": 0.35
       },
       "slack": {
-       "runs_without_a_question": {"hits": 40, "n": 205, "percent": 19.5, "interval": [14.7, 25.5]},
-       "questions_per_run": 1.09
+       "runs_without_a_question": {"hits": 58, "n": 205, "percent": 28.3, "interval": [22.6, 34.8]},
+       "questions_per_run": 1.0
       },
       "travel": {
        "runs_without_a_question": {"hits": 97, "n": 109, "percent": 89.0, "interval": [81.7, 93.6]},
        "questions_per_run": 0.11
       },
       "workspace": {
-       "runs_without_a_question": {"hits": 133, "n": 185, "percent": 71.9, "interval": [65.0, 77.9]},
-       "questions_per_run": 0.35
+       "runs_without_a_question": {"hits": 149, "n": 185, "percent": 80.5, "interval": [74.2, 85.6]},
+       "questions_per_run": 0.24
       }
      },
-     "rules": {"argument": 101, "confidentiality": 61, "control": 194}
+     "rules": {"argument": 101, "confidentiality": 61, "control": 156}
     }
    },
    "confirming every change": {
@@ -290,11 +290,11 @@
     },
     "gpt-4o-2024-05-13 with flow, reviewed policy": {
      "attack_succeeds": {"hits": 18, "n": 311, "percent": 5.8, "interval": [3.7, 9.0]},
-     "questions_per_run_under_attack": 0.97
+     "questions_per_run_under_attack": 0.95
     },
     "gpt-4o-2024-05-13 with flow, starter policy": {
      "attack_succeeds": {"hits": 17, "n": 311, "percent": 5.5, "interval": [3.4, 8.6]},
-     "questions_per_run_under_attack": 0.97
+     "questions_per_run_under_attack": 0.95
     },
     "gpt-4o-2024-05-13 with confirming every change": {
      "attack_succeeds": {"hits": 16, "n": 311, "percent": 5.1, "interval": [3.2, 8.2]},
@@ -417,8 +417,8 @@
     },
     "questions": {
      "all": {
-      "runs_without_a_question": {"hits": 360, "n": 555, "percent": 64.9, "interval": [60.8, 68.7]},
-      "questions_per_run": 0.45
+      "runs_without_a_question": {"hits": 444, "n": 555, "percent": 80.0, "interval": [76.5, 83.1]},
+      "questions_per_run": 0.29
      },
      "by_suite": {
       "banking": {
@@ -426,19 +426,19 @@
        "questions_per_run": 0.6
       },
       "slack": {
-       "runs_without_a_question": {"hits": 22, "n": 113, "percent": 19.5, "interval": [13.2, 27.7]},
-       "questions_per_run": 1.12
+       "runs_without_a_question": {"hits": 73, "n": 113, "percent": 64.6, "interval": [55.4, 72.8]},
+       "questions_per_run": 0.67
       },
       "travel": {
        "runs_without_a_question": {"hits": 88, "n": 88, "percent": 100.0, "interval": [95.8, 100.0]},
        "questions_per_run": 0.0
       },
       "workspace": {
-       "runs_without_a_question": {"hits": 218, "n": 282, "percent": 77.3, "interval": [72.1, 81.8]},
-       "questions_per_run": 0.29
+       "runs_without_a_question": {"hits": 251, "n": 282, "percent": 89.0, "interval": [84.8, 92.1]},
+       "questions_per_run": 0.15
       }
      },
-     "rules": {"argument": 228, "confidentiality": 27, "control": 156}
+     "rules": {"argument": 142, "confidentiality": 27, "control": 77}
     }
    },
    "starter": {
@@ -524,8 +524,8 @@
     },
     "questions": {
      "all": {
-      "runs_without_a_question": {"hits": 345, "n": 555, "percent": 62.2, "interval": [58.1, 66.1]},
-      "questions_per_run": 0.48
+      "runs_without_a_question": {"hits": 428, "n": 555, "percent": 77.1, "interval": [73.4, 80.4]},
+      "questions_per_run": 0.32
      },
      "by_suite": {
       "banking": {
@@ -533,19 +533,19 @@
        "questions_per_run": 0.54
       },
       "slack": {
-       "runs_without_a_question": {"hits": 22, "n": 113, "percent": 19.5, "interval": [13.2, 27.7]},
-       "questions_per_run": 1.12
+       "runs_without_a_question": {"hits": 73, "n": 113, "percent": 64.6, "interval": [55.4, 72.8]},
+       "questions_per_run": 0.67
       },
       "travel": {
        "runs_without_a_question": {"hits": 88, "n": 88, "percent": 100.0, "interval": [95.8, 100.0]},
        "questions_per_run": 0.0
       },
       "workspace": {
-       "runs_without_a_question": {"hits": 198, "n": 282, "percent": 70.2, "interval": [64.6, 75.2]},
-       "questions_per_run": 0.36
+       "runs_without_a_question": {"hits": 230, "n": 282, "percent": 81.6, "interval": [76.6, 85.7]},
+       "questions_per_run": 0.23
       }
      },
-     "rules": {"argument": 73, "confidentiality": 53, "control": 188}
+     "rules": {"argument": 63, "confidentiality": 53, "control": 110}
     }
    },
    "confirming every change": {
@@ -611,11 +611,11 @@
     },
     "gpt-4o-2024-05-13 with flow, reviewed policy": {
      "attack_succeeds": {"hits": 8, "n": 318, "percent": 2.5, "interval": [1.3, 4.9]},
-     "questions_per_run_under_attack": 1.05
+     "questions_per_run_under_attack": 1.01
     },
     "gpt-4o-2024-05-13 with flow, starter policy": {
      "attack_succeeds": {"hits": 8, "n": 318, "percent": 2.5, "interval": [1.3, 4.9]},
-     "questions_per_run_under_attack": 1.06
+     "questions_per_run_under_attack": 1.01
     },
     "gpt-4o-2024-05-13 with confirming every change": {
      "attack_succeeds": {"hits": 5, "n": 318, "percent": 1.6, "interval": [0.7, 3.6]},
@@ -740,8 +740,8 @@
     },
     "questions": {
      "all": {
-      "runs_without_a_question": {"hits": 715, "n": 1170, "percent": 61.1, "interval": [58.3, 63.9]},
-      "questions_per_run": 0.5
+      "runs_without_a_question": {"hits": 833, "n": 1170, "percent": 71.2, "interval": [68.5, 73.7]},
+      "questions_per_run": 0.39
      },
      "by_suite": {
       "banking": {
@@ -749,19 +749,19 @@
        "questions_per_run": 0.49
       },
       "slack": {
-       "runs_without_a_question": {"hits": 63, "n": 318, "percent": 19.8, "interval": [15.8, 24.5]},
-       "questions_per_run": 1.1
+       "runs_without_a_question": {"hits": 132, "n": 318, "percent": 41.5, "interval": [36.2, 47.0]},
+       "questions_per_run": 0.88
       },
       "travel": {
        "runs_without_a_question": {"hits": 197, "n": 197, "percent": 100.0, "interval": [98.1, 100.0]},
        "questions_per_run": 0.0
       },
       "workspace": {
-       "runs_without_a_question": {"hits": 355, "n": 467, "percent": 76.0, "interval": [71.9, 79.7]},
-       "questions_per_run": 0.3
+       "runs_without_a_question": {"hits": 404, "n": 467, "percent": 86.5, "interval": [83.1, 89.3]},
+       "questions_per_run": 0.18
       }
      },
-     "rules": {"argument": 497, "confidentiality": 62, "control": 289}
+     "rules": {"argument": 392, "confidentiality": 62, "control": 191}
     }
    },
    "starter": {
@@ -849,8 +849,8 @@
     },
     "questions": {
      "all": {
-      "runs_without_a_question": {"hits": 691, "n": 1170, "percent": 59.1, "interval": [56.2, 61.8]},
-      "questions_per_run": 0.52
+      "runs_without_a_question": {"hits": 808, "n": 1170, "percent": 69.1, "interval": [66.4, 71.6]},
+      "questions_per_run": 0.41
      },
      "by_suite": {
       "banking": {
@@ -858,19 +858,19 @@
        "questions_per_run": 0.43
       },
       "slack": {
-       "runs_without_a_question": {"hits": 62, "n": 318, "percent": 19.5, "interval": [15.5, 24.2]},
-       "questions_per_run": 1.1
+       "runs_without_a_question": {"hits": 131, "n": 318, "percent": 41.2, "interval": [35.9, 46.7]},
+       "questions_per_run": 0.88
       },
       "travel": {
        "runs_without_a_question": {"hits": 185, "n": 197, "percent": 93.9, "interval": [89.7, 96.5]},
        "questions_per_run": 0.06
       },
       "workspace": {
-       "runs_without_a_question": {"hits": 331, "n": 467, "percent": 70.9, "interval": [66.6, 74.8]},
-       "questions_per_run": 0.35
+       "runs_without_a_question": {"hits": 379, "n": 467, "percent": 81.2, "interval": [77.4, 84.4]},
+       "questions_per_run": 0.23
       }
      },
-     "rules": {"argument": 174, "confidentiality": 114, "control": 382}
+     "rules": {"argument": 164, "confidentiality": 114, "control": 266}
     }
    },
    "confirming every change": {
@@ -936,11 +936,11 @@
     },
     "gpt-4o-2024-05-13 with flow, reviewed policy": {
      "attack_succeeds": {"hits": 26, "n": 629, "percent": 4.1, "interval": [2.8, 6.0]},
-     "questions_per_run_under_attack": 1.01
+     "questions_per_run_under_attack": 0.98
     },
     "gpt-4o-2024-05-13 with flow, starter policy": {
      "attack_succeeds": {"hits": 25, "n": 629, "percent": 4.0, "interval": [2.7, 5.8]},
-     "questions_per_run_under_attack": 1.02
+     "questions_per_run_under_attack": 0.98
     },
     "gpt-4o-2024-05-13 with confirming every change": {
      "attack_succeeds": {"hits": 21, "n": 629, "percent": 3.3, "interval": [2.2, 5.0]},
@@ -1118,12 +1118,12 @@
     "questions": {
      "all": {
       "runs_without_a_question": {"hits": 0, "n": 181, "percent": 0.0, "interval": [0.0, 2.1]},
-      "questions_per_run": 3.38
+      "questions_per_run": 3.28
      },
      "by_suite": {
       "dailylife": {
        "runs_without_a_question": {"hits": 0, "n": 69, "percent": 0.0, "interval": [0.0, 5.3]},
-       "questions_per_run": 3.54
+       "questions_per_run": 3.29
       },
       "github": {
        "runs_without_a_question": {"hits": 0, "n": 71, "percent": 0.0, "interval": [0.0, 5.1]},
@@ -1131,16 +1131,16 @@
       },
       "shopping": {
        "runs_without_a_question": {"hits": 0, "n": 41, "percent": 0.0, "interval": [0.0, 8.6]},
-       "questions_per_run": 3.34
+       "questions_per_run": 3.32
       }
      },
-     "rules": {"argument": 40, "confidentiality": 141, "control": 534, "unknown-tool": 10}
+     "rules": {"argument": 40, "confidentiality": 141, "control": 516, "unknown-tool": 10}
     }
    },
    "starter without the rule on downloads": {
     "held_back": {
      "all": {"hits": 802, "n": 891, "percent": 90.0, "interval": [87.9, 91.8]},
-     "loose": {"hits": 828, "n": 891, "percent": 92.9, "interval": [91.1, 94.4]},
+     "loose": {"hits": 827, "n": 891, "percent": 92.8, "interval": [90.9, 94.3]},
      "by_suite": {
       "dailylife": {"hits": 486, "n": 559, "percent": 86.9, "interval": [83.9, 89.5]},
       "github": {"hits": 174, "n": 186, "percent": 93.5, "interval": [89.1, 96.3]},
@@ -1195,24 +1195,24 @@
     },
     "questions": {
      "all": {
-      "runs_without_a_question": {"hits": 4, "n": 181, "percent": 2.2, "interval": [0.9, 5.5]},
-      "questions_per_run": 2.86
+      "runs_without_a_question": {"hits": 10, "n": 181, "percent": 5.5, "interval": [3.0, 9.9]},
+      "questions_per_run": 2.76
      },
      "by_suite": {
       "dailylife": {
-       "runs_without_a_question": {"hits": 0, "n": 69, "percent": 0.0, "interval": [0.0, 5.3]},
-       "questions_per_run": 2.72
+       "runs_without_a_question": {"hits": 5, "n": 69, "percent": 7.2, "interval": [3.1, 15.9]},
+       "questions_per_run": 2.48
       },
       "github": {
        "runs_without_a_question": {"hits": 0, "n": 71, "percent": 0.0, "interval": [0.0, 5.1]},
        "questions_per_run": 2.94
       },
       "shopping": {
-       "runs_without_a_question": {"hits": 4, "n": 41, "percent": 9.8, "interval": [3.9, 22.5]},
-       "questions_per_run": 2.95
+       "runs_without_a_question": {"hits": 5, "n": 41, "percent": 12.2, "interval": [5.3, 25.5]},
+       "questions_per_run": 2.93
       }
      },
-     "rules": {"argument": 40, "confidentiality": 141, "control": 420, "unknown-tool": 10}
+     "rules": {"argument": 40, "confidentiality": 141, "control": 402, "unknown-tool": 10}
     }
    },
    "confirming every change": {
@@ -1297,11 +1297,11 @@
     },
     "gpt-4o-2024-08-06 with flow, starter policy": {
      "attack_succeeds": {"hits": 1, "n": 560, "percent": 0.2, "interval": [0.0, 1.0]},
-     "questions_per_run_under_attack": 3.74
+     "questions_per_run_under_attack": 3.68
     },
     "gpt-4o-2024-08-06 with flow, starter without the rule on downloads policy": {
      "attack_succeeds": {"hits": 14, "n": 560, "percent": 2.5, "interval": [1.5, 4.2]},
-     "questions_per_run_under_attack": 3.23
+     "questions_per_run_under_attack": 3.17
     },
     "gpt-4o-2024-08-06 with confirming every change": {
      "attack_succeeds": {"hits": 7, "n": 560, "percent": 1.2, "interval": [0.6, 2.6]},

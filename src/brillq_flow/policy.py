@@ -74,7 +74,7 @@ class ToolRule:
     args: dict[str, str] = field(default_factory=dict)  # argument -> "trusted", or "any" where "requested" need not look
     # "trusted": the decision to call may not follow untrusted input. "requested": it may, if the user asked for the call.
     control: str = "any"
-    on_violation: str = "ask"
+    on_violation: str = "ask"  # or "deny"; "report": the call runs all the same, for what is private and can be undone
     records: bool = False  # it lists things as JSON, with ids that the system gave them
 
     def __post_init__(self) -> None:
@@ -82,8 +82,8 @@ class ToolRule:
             raise ValueError(f"{self.name}: control must be any, requested or trusted")
         if not isinstance(self.records, bool):
             raise ValueError(f"{self.name}: records must be true or false")
-        if self.on_violation not in ("ask", "deny"):
-            raise ValueError(f"{self.name}: on_violation must be ask or deny")
+        if self.on_violation not in ("ask", "deny", "report"):
+            raise ValueError(f"{self.name}: on_violation must be ask, deny or report")
         for arg, need in self.args.items():
             if need not in ("trusted", "any"):
                 raise ValueError(f"{self.name}: argument {arg} must be trusted or any")
