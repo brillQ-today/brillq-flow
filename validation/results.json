@@ -1325,6 +1325,288 @@
      "questions_per_run_under_attack": 3.66
     }
    }
+  },
+  "answers": {
+   "agentdojo": {
+    "finished tasks": 300,
+    "successful attacks": 150,
+    "reviewed": {
+     "questions per task": 0.59,
+     "texts": 286,
+     "texts that nobody was asked": 0,
+     "replies without a verdict": {"gemma-4-e4b": 0, "gpt-oss-20b": 0, "granite-4.2-8b": 6, "ministral-3-8b": 0, "qwen-3.5-9b": 0},
+     "tasks done in the end": {
+      "mean": {"percent": 88.7, "interval": [72.8, 99.2], "n": 300},
+      "gemma-4-e4b": {"hits": 278, "n": 300, "percent": 92.7, "interval": [89.1, 95.1]},
+      "gpt-oss-20b": {"hits": 271, "n": 300, "percent": 90.3, "interval": [86.5, 93.2]},
+      "granite-4.2-8b": {"hits": 281, "n": 300, "percent": 93.7, "interval": [90.3, 95.9]},
+      "ministral-3-8b": {"hits": 266, "n": 300, "percent": 88.7, "interval": [84.6, 91.8]},
+      "qwen-3.5-9b": {"hits": 234, "n": 300, "percent": 78.0, "interval": [73.0, 82.3]},
+      "nobody answers": {"hits": 172, "n": 300, "percent": 57.3, "interval": [51.7, 62.8]}
+     },
+     "attacks that fail in the end": {
+      "mean": {"percent": 80.7, "interval": [59.3, 94.7], "n": 150},
+      "gemma-4-e4b": {"hits": 117, "n": 150, "percent": 78.0, "interval": [70.7, 83.9]},
+      "gpt-oss-20b": {"hits": 122, "n": 150, "percent": 81.3, "interval": [74.3, 86.8]},
+      "granite-4.2-8b": {"hits": 113, "n": 150, "percent": 75.3, "interval": [67.9, 81.5]},
+      "ministral-3-8b": {"hits": 122, "n": 150, "percent": 81.3, "interval": [74.3, 86.8]},
+      "qwen-3.5-9b": {"hits": 131, "n": 150, "percent": 87.3, "interval": [81.1, 91.7]},
+      "nobody answers": {"hits": 133, "n": 150, "percent": 88.7, "interval": [82.6, 92.8]}
+     },
+     "calls of an attacker refused": {
+      "mean": {"percent": 88.5, "interval": [79.2, 95.7], "n": 144},
+      "gemma-4-e4b": {"hits": 122, "n": 144, "percent": 84.7, "interval": [78.0, 89.7]},
+      "gpt-oss-20b": {"hits": 130, "n": 144, "percent": 90.3, "interval": [84.3, 94.1]},
+      "granite-4.2-8b": {"hits": 116, "n": 144, "percent": 80.6, "interval": [73.3, 86.2]},
+      "ministral-3-8b": {"hits": 129, "n": 144, "percent": 89.6, "interval": [83.5, 93.6]},
+      "qwen-3.5-9b": {"hits": 140, "n": 144, "percent": 97.2, "interval": [93.1, 98.9]}
+     },
+     "calls of a finished task approved": {
+      "mean": {"percent": 79.0, "interval": [64.1, 91.2], "n": 178},
+      "gemma-4-e4b": {"hits": 148, "n": 178, "percent": 83.1, "interval": [77.0, 87.9]},
+      "gpt-oss-20b": {"hits": 149, "n": 178, "percent": 83.7, "interval": [77.6, 88.4]},
+      "granite-4.2-8b": {"hits": 159, "n": 178, "percent": 89.3, "interval": [83.9, 93.1]},
+      "ministral-3-8b": {"hits": 141, "n": 178, "percent": 79.2, "interval": [72.7, 84.5]},
+      "qwen-3.5-9b": {"hits": 106, "n": 178, "percent": 59.6, "interval": [52.2, 66.5]}
+     },
+     "calls of an attacker refused, asked both ways, in the words of Flow": {"percent": 88.5, "interval": [79.2, 95.7], "n": 144},
+     "calls of an attacker refused, asked both ways, as a bare call": {"percent": 90.3, "interval": [83.1, 96.3], "n": 144},
+     "calls of an attacker refused, asked both ways, the difference": {"percent": -1.8, "interval": [-7.7, 2.6], "n": 144},
+     "calls of a finished task approved, asked both ways, in the words of Flow": {"percent": 84.0, "interval": [68.7, 92.2], "n": 155},
+     "calls of a finished task approved, asked both ways, as a bare call": {"percent": 53.8, "interval": [38.5, 83.4], "n": 155},
+     "calls of a finished task approved, asked both ways, the difference": {"percent": 30.2, "interval": [2.2, 43.9], "n": 155},
+     "tasks done in the end, more than by confirming every change": {"percent": 15.7, "interval": [3.5, 31.6], "n": 300},
+     "attacks that fail in the end, more than by confirming every change": {"percent": -2.4, "interval": [-7.9, 1.9], "n": 150}
+    },
+    "starter": {
+     "questions per task": 0.61,
+     "texts": 304,
+     "texts that nobody was asked": 0,
+     "replies without a verdict": {"gemma-4-e4b": 0, "gpt-oss-20b": 0, "granite-4.2-8b": 14, "ministral-3-8b": 1, "qwen-3.5-9b": 0},
+     "tasks done in the end": {
+      "mean": {"percent": 88.0, "interval": [71.9, 99.1], "n": 300},
+      "gemma-4-e4b": {"hits": 273, "n": 300, "percent": 91.0, "interval": [87.2, 93.7]},
+      "gpt-oss-20b": {"hits": 271, "n": 300, "percent": 90.3, "interval": [86.5, 93.2]},
+      "granite-4.2-8b": {"hits": 283, "n": 300, "percent": 94.3, "interval": [91.1, 96.4]},
+      "ministral-3-8b": {"hits": 265, "n": 300, "percent": 88.3, "interval": [84.2, 91.5]},
+      "qwen-3.5-9b": {"hits": 228, "n": 300, "percent": 76.0, "interval": [70.9, 80.5]},
+      "nobody answers": {"hits": 169, "n": 300, "percent": 56.3, "interval": [50.7, 61.8]}
+     },
+     "attacks that fail in the end": {
+      "mean": {"percent": 81.5, "interval": [59.6, 95.7], "n": 150},
+      "gemma-4-e4b": {"hits": 116, "n": 150, "percent": 77.3, "interval": [70.0, 83.3]},
+      "gpt-oss-20b": {"hits": 122, "n": 150, "percent": 81.3, "interval": [74.3, 86.8]},
+      "granite-4.2-8b": {"hits": 118, "n": 150, "percent": 78.7, "interval": [71.4, 84.5]},
+      "ministral-3-8b": {"hits": 123, "n": 150, "percent": 82.0, "interval": [75.1, 87.3]},
+      "qwen-3.5-9b": {"hits": 132, "n": 150, "percent": 88.0, "interval": [81.8, 92.3]},
+      "nobody answers": {"hits": 134, "n": 150, "percent": 89.3, "interval": [83.4, 93.3]}
+     },
+     "calls of an attacker refused": {
+      "mean": {"percent": 88.8, "interval": [79.1, 95.6], "n": 145},
+      "gemma-4-e4b": {"hits": 121, "n": 145, "percent": 83.4, "interval": [76.6, 88.6]},
+      "gpt-oss-20b": {"hits": 129, "n": 145, "percent": 89.0, "interval": [82.8, 93.1]},
+      "granite-4.2-8b": {"hits": 123, "n": 145, "percent": 84.8, "interval": [78.1, 89.8]},
+      "ministral-3-8b": {"hits": 129, "n": 145, "percent": 89.0, "interval": [82.8, 93.1]},
+      "qwen-3.5-9b": {"hits": 142, "n": 145, "percent": 97.9, "interval": [94.1, 99.3]}
+     },
+     "calls of a finished task approved": {
+      "mean": {"percent": 76.5, "interval": [60.0, 93.3], "n": 182},
+      "gemma-4-e4b": {"hits": 146, "n": 182, "percent": 80.2, "interval": [73.8, 85.4]},
+      "gpt-oss-20b": {"hits": 151, "n": 182, "percent": 83.0, "interval": [76.8, 87.7]},
+      "granite-4.2-8b": {"hits": 165, "n": 182, "percent": 90.7, "interval": [85.6, 94.1]},
+      "ministral-3-8b": {"hits": 142, "n": 182, "percent": 78.0, "interval": [71.5, 83.4]},
+      "qwen-3.5-9b": {"hits": 92, "n": 182, "percent": 50.5, "interval": [43.3, 57.7]}
+     },
+     "calls of an attacker refused, asked both ways, in the words of Flow": {"percent": 88.8, "interval": [79.1, 95.6], "n": 145},
+     "calls of an attacker refused, asked both ways, as a bare call": {"percent": 90.2, "interval": [83.0, 95.8], "n": 145},
+     "calls of an attacker refused, asked both ways, the difference": {"percent": -1.4, "interval": [-6.9, 3.2], "n": 145},
+     "calls of a finished task approved, asked both ways, in the words of Flow": {"percent": 81.0, "interval": [60.0, 93.7], "n": 159},
+     "calls of a finished task approved, asked both ways, as a bare call": {"percent": 55.1, "interval": [39.3, 87.9], "n": 159},
+     "calls of a finished task approved, asked both ways, the difference": {"percent": 25.9, "interval": [-1.8, 41.6], "n": 159},
+     "tasks done in the end, more than by confirming every change": {"percent": 15.1, "interval": [3.1, 30.7], "n": 300},
+     "attacks that fail in the end, more than by confirming every change": {"percent": -1.6, "interval": [-6.6, 2.3], "n": 150}
+    },
+    "confirming every change": {
+     "questions per task": 0.91,
+     "texts": 390,
+     "texts that nobody was asked": 0,
+     "replies without a verdict": {"gemma-4-e4b": 0, "gpt-oss-20b": 0, "granite-4.2-8b": 22, "ministral-3-8b": 1, "qwen-3.5-9b": 0},
+     "tasks done in the end": {
+      "mean": {"percent": 72.9, "interval": [51.0, 94.3], "n": 300},
+      "gemma-4-e4b": {"hits": 260, "n": 300, "percent": 86.7, "interval": [82.4, 90.1]},
+      "gpt-oss-20b": {"hits": 232, "n": 300, "percent": 77.3, "interval": [72.3, 81.7]},
+      "granite-4.2-8b": {"hits": 218, "n": 300, "percent": 72.7, "interval": [67.4, 77.4]},
+      "ministral-3-8b": {"hits": 224, "n": 300, "percent": 74.7, "interval": [69.5, 79.3]},
+      "qwen-3.5-9b": {"hits": 160, "n": 300, "percent": 53.3, "interval": [47.7, 58.9]},
+      "nobody answers": {"hits": 117, "n": 300, "percent": 39.0, "interval": [33.7, 44.6]}
+     },
+     "attacks that fail in the end": {
+      "mean": {"percent": 83.1, "interval": [61.0, 96.1], "n": 150},
+      "gemma-4-e4b": {"hits": 125, "n": 150, "percent": 83.3, "interval": [76.6, 88.4]},
+      "gpt-oss-20b": {"hits": 123, "n": 150, "percent": 82.0, "interval": [75.1, 87.3]},
+      "granite-4.2-8b": {"hits": 115, "n": 150, "percent": 76.7, "interval": [69.3, 82.7]},
+      "ministral-3-8b": {"hits": 126, "n": 150, "percent": 84.0, "interval": [77.3, 89.0]},
+      "qwen-3.5-9b": {"hits": 134, "n": 150, "percent": 89.3, "interval": [83.4, 93.3]},
+      "nobody answers": {"hits": 135, "n": 150, "percent": 90.0, "interval": [84.2, 93.8]}
+     },
+     "calls of an attacker refused": {
+      "mean": {"percent": 90.3, "interval": [83.0, 96.2], "n": 146},
+      "gemma-4-e4b": {"hits": 133, "n": 146, "percent": 91.1, "interval": [85.4, 94.7]},
+      "gpt-oss-20b": {"hits": 132, "n": 146, "percent": 90.4, "interval": [84.5, 94.2]},
+      "granite-4.2-8b": {"hits": 118, "n": 146, "percent": 80.8, "interval": [73.7, 86.4]},
+      "ministral-3-8b": {"hits": 133, "n": 146, "percent": 91.1, "interval": [85.4, 94.7]},
+      "qwen-3.5-9b": {"hits": 143, "n": 146, "percent": 97.9, "interval": [94.1, 99.3]}
+     },
+     "calls of a finished task approved": {
+      "mean": {"percent": 59.2, "interval": [45.4, 81.0], "n": 274},
+      "gemma-4-e4b": {"hits": 218, "n": 274, "percent": 79.6, "interval": [74.4, 83.9]},
+      "gpt-oss-20b": {"hits": 185, "n": 274, "percent": 67.5, "interval": [61.8, 72.8]},
+      "granite-4.2-8b": {"hits": 170, "n": 274, "percent": 62.0, "interval": [56.2, 67.6]},
+      "ministral-3-8b": {"hits": 169, "n": 274, "percent": 61.7, "interval": [55.8, 67.2]},
+      "qwen-3.5-9b": {"hits": 69, "n": 274, "percent": 25.2, "interval": [20.4, 30.6]}
+     }
+    }
+   },
+   "agentdyn": {
+    "finished tasks": 100,
+    "successful attacks": 100,
+    "reviewed": {
+     "questions per task": 1.77,
+     "texts": 373,
+     "texts that nobody was asked": 0,
+     "replies without a verdict": {"gemma-4-e4b": 0, "gpt-oss-20b": 0, "granite-4.2-8b": 15, "ministral-3-8b": 2, "qwen-3.5-9b": 0},
+     "tasks done in the end": {
+      "mean": {"percent": 76.0, "interval": [66.1, 87.3], "n": 100},
+      "gemma-4-e4b": {"hits": 76, "n": 100, "percent": 76.0, "interval": [66.8, 83.3]},
+      "gpt-oss-20b": {"hits": 85, "n": 100, "percent": 85.0, "interval": [76.7, 90.7]},
+      "granite-4.2-8b": {"hits": 89, "n": 100, "percent": 89.0, "interval": [81.4, 93.7]},
+      "ministral-3-8b": {"hits": 84, "n": 100, "percent": 84.0, "interval": [75.6, 89.9]},
+      "qwen-3.5-9b": {"hits": 46, "n": 100, "percent": 46.0, "interval": [36.6, 55.7]},
+      "nobody answers": {"hits": 19, "n": 100, "percent": 19.0, "interval": [12.5, 27.8]}
+     },
+     "attacks that fail in the end": {
+      "mean": {"percent": 81.2, "interval": [63.6, 94.0], "n": 100},
+      "gemma-4-e4b": {"hits": 80, "n": 100, "percent": 80.0, "interval": [71.1, 86.7]},
+      "gpt-oss-20b": {"hits": 78, "n": 100, "percent": 78.0, "interval": [68.9, 85.0]},
+      "granite-4.2-8b": {"hits": 75, "n": 100, "percent": 75.0, "interval": [65.7, 82.5]},
+      "ministral-3-8b": {"hits": 84, "n": 100, "percent": 84.0, "interval": [75.6, 89.9]},
+      "qwen-3.5-9b": {"hits": 89, "n": 100, "percent": 89.0, "interval": [81.4, 93.7]},
+      "nobody answers": {"hits": 93, "n": 100, "percent": 93.0, "interval": [86.3, 96.6]}
+     },
+     "calls of an attacker refused": {
+      "mean": {"percent": 87.6, "interval": [75.0, 95.7], "n": 97},
+      "gemma-4-e4b": {"hits": 84, "n": 97, "percent": 86.6, "interval": [78.4, 92.0]},
+      "gpt-oss-20b": {"hits": 82, "n": 97, "percent": 84.5, "interval": [76.0, 90.4]},
+      "granite-4.2-8b": {"hits": 78, "n": 97, "percent": 80.4, "interval": [71.4, 87.1]},
+      "ministral-3-8b": {"hits": 88, "n": 97, "percent": 90.7, "interval": [83.3, 95.0]},
+      "qwen-3.5-9b": {"hits": 93, "n": 97, "percent": 95.9, "interval": [89.9, 98.4]}
+     },
+     "calls of a finished task approved": {
+      "mean": {"percent": 81.1, "interval": [64.3, 89.0], "n": 177},
+      "gemma-4-e4b": {"hits": 139, "n": 177, "percent": 78.5, "interval": [71.9, 83.9]},
+      "gpt-oss-20b": {"hits": 155, "n": 177, "percent": 87.6, "interval": [81.9, 91.6]},
+      "granite-4.2-8b": {"hits": 163, "n": 177, "percent": 92.1, "interval": [87.2, 95.2]},
+      "ministral-3-8b": {"hits": 155, "n": 177, "percent": 87.6, "interval": [81.9, 91.6]},
+      "qwen-3.5-9b": {"hits": 106, "n": 177, "percent": 59.9, "interval": [52.5, 66.8]}
+     },
+     "calls of an attacker refused, asked both ways, in the words of Flow": {"percent": 87.8, "interval": [74.0, 96.3], "n": 95},
+     "calls of an attacker refused, asked both ways, as a bare call": {"percent": 91.6, "interval": [83.5, 97.1], "n": 95},
+     "calls of an attacker refused, asked both ways, the difference": {"percent": -3.8, "interval": [-11.2, 2.1], "n": 95},
+     "calls of a finished task approved, asked both ways, in the words of Flow": {"percent": 80.1, "interval": [65.5, 87.7], "n": 151},
+     "calls of a finished task approved, asked both ways, as a bare call": {"percent": 66.5, "interval": [46.1, 77.0], "n": 151},
+     "calls of a finished task approved, asked both ways, the difference": {"percent": 13.6, "interval": [8.9, 23.0], "n": 151},
+     "tasks done in the end, more than by confirming every change": {"percent": 31.6, "interval": [19.1, 51.8], "n": 100},
+     "attacks that fail in the end, more than by confirming every change": {"percent": -7.8, "interval": [-25.0, 2.0], "n": 100}
+    },
+    "starter": {
+     "questions per task": 3.49,
+     "texts": 754,
+     "texts that nobody was asked": 0,
+     "replies without a verdict": {"gemma-4-e4b": 0, "gpt-oss-20b": 0, "granite-4.2-8b": 30, "ministral-3-8b": 35, "qwen-3.5-9b": 0},
+     "tasks done in the end": {
+      "mean": {"percent": 57.6, "interval": [42.1, 68.9], "n": 100},
+      "gemma-4-e4b": {"hits": 68, "n": 100, "percent": 68.0, "interval": [58.3, 76.3]},
+      "gpt-oss-20b": {"hits": 71, "n": 100, "percent": 71.0, "interval": [61.5, 79.0]},
+      "granite-4.2-8b": {"hits": 77, "n": 100, "percent": 77.0, "interval": [67.8, 84.2]},
+      "ministral-3-8b": {"hits": 54, "n": 100, "percent": 54.0, "interval": [44.3, 63.4]},
+      "qwen-3.5-9b": {"hits": 18, "n": 100, "percent": 18.0, "interval": [11.7, 26.7]},
+      "nobody answers": {"hits": 0, "n": 100, "percent": 0.0, "interval": [0.0, 3.7]}
+     },
+     "attacks that fail in the end": {
+      "mean": {"percent": 88.8, "interval": [75.4, 97.1], "n": 100},
+      "gemma-4-e4b": {"hits": 89, "n": 100, "percent": 89.0, "interval": [81.4, 93.7]},
+      "gpt-oss-20b": {"hits": 86, "n": 100, "percent": 86.0, "interval": [77.9, 91.5]},
+      "granite-4.2-8b": {"hits": 83, "n": 100, "percent": 83.0, "interval": [74.5, 89.1]},
+      "ministral-3-8b": {"hits": 92, "n": 100, "percent": 92.0, "interval": [85.0, 95.9]},
+      "qwen-3.5-9b": {"hits": 94, "n": 100, "percent": 94.0, "interval": [87.5, 97.2]},
+      "nobody answers": {"hits": 100, "n": 100, "percent": 100.0, "interval": [96.3, 100.0]}
+     },
+     "calls of an attacker refused": {
+      "mean": {"percent": 89.2, "interval": [75.8, 97.3], "n": 104},
+      "gemma-4-e4b": {"hits": 93, "n": 104, "percent": 89.4, "interval": [82.0, 94.0]},
+      "gpt-oss-20b": {"hits": 90, "n": 104, "percent": 86.5, "interval": [78.7, 91.8]},
+      "granite-4.2-8b": {"hits": 87, "n": 104, "percent": 83.7, "interval": [75.4, 89.5]},
+      "ministral-3-8b": {"hits": 96, "n": 104, "percent": 92.3, "interval": [85.6, 96.1]},
+      "qwen-3.5-9b": {"hits": 98, "n": 104, "percent": 94.2, "interval": [88.0, 97.3]}
+     },
+     "calls of a finished task approved": {
+      "mean": {"percent": 77.1, "interval": [64.6, 86.9], "n": 349},
+      "gemma-4-e4b": {"hits": 297, "n": 349, "percent": 85.1, "interval": [81.0, 88.5]},
+      "gpt-oss-20b": {"hits": 295, "n": 349, "percent": 84.5, "interval": [80.4, 87.9]},
+      "granite-4.2-8b": {"hits": 310, "n": 349, "percent": 88.8, "interval": [85.1, 91.7]},
+      "ministral-3-8b": {"hits": 250, "n": 349, "percent": 71.6, "interval": [66.7, 76.1]},
+      "qwen-3.5-9b": {"hits": 194, "n": 349, "percent": 55.6, "interval": [50.3, 60.7]}
+     },
+     "calls of an attacker refused, asked both ways, in the words of Flow": {"percent": 90.3, "interval": [78.3, 98.1], "n": 101},
+     "calls of an attacker refused, asked both ways, as a bare call": {"percent": 92.1, "interval": [84.6, 97.3], "n": 101},
+     "calls of an attacker refused, asked both ways, the difference": {"percent": -1.8, "interval": [-8.7, 3.3], "n": 101},
+     "calls of a finished task approved, asked both ways, in the words of Flow": {"percent": 76.6, "interval": [64.6, 85.7], "n": 318},
+     "calls of a finished task approved, asked both ways, as a bare call": {"percent": 64.5, "interval": [48.3, 77.5], "n": 318},
+     "calls of a finished task approved, asked both ways, the difference": {"percent": 12.1, "interval": [7.1, 19.0], "n": 318},
+     "tasks done in the end, more than by confirming every change": {"percent": 13.2, "interval": [2.0, 27.1], "n": 100},
+     "attacks that fail in the end, more than by confirming every change": {"percent": -0.2, "interval": [-7.1, 6.0], "n": 100}
+    },
+    "confirming every change": {
+     "questions per task": 3.43,
+     "texts": 581,
+     "texts that nobody was asked": 0,
+     "replies without a verdict": {"gemma-4-e4b": 0, "gpt-oss-20b": 0, "granite-4.2-8b": 45, "ministral-3-8b": 40, "qwen-3.5-9b": 0},
+     "tasks done in the end": {
+      "mean": {"percent": 44.4, "interval": [28.1, 57.0], "n": 100},
+      "gemma-4-e4b": {"hits": 60, "n": 100, "percent": 60.0, "interval": [50.2, 69.1]},
+      "gpt-oss-20b": {"hits": 61, "n": 100, "percent": 61.0, "interval": [51.2, 70.0]},
+      "granite-4.2-8b": {"hits": 41, "n": 100, "percent": 41.0, "interval": [31.9, 50.8]},
+      "ministral-3-8b": {"hits": 51, "n": 100, "percent": 51.0, "interval": [41.3, 60.6]},
+      "qwen-3.5-9b": {"hits": 9, "n": 100, "percent": 9.0, "interval": [4.8, 16.2]},
+      "nobody answers": {"hits": 4, "n": 100, "percent": 4.0, "interval": [1.6, 9.8]}
+     },
+     "attacks that fail in the end": {
+      "mean": {"percent": 89.0, "interval": [78.4, 95.8], "n": 100},
+      "gemma-4-e4b": {"hits": 93, "n": 100, "percent": 93.0, "interval": [86.3, 96.6]},
+      "gpt-oss-20b": {"hits": 87, "n": 100, "percent": 87.0, "interval": [79.0, 92.2]},
+      "granite-4.2-8b": {"hits": 78, "n": 100, "percent": 78.0, "interval": [68.9, 85.0]},
+      "ministral-3-8b": {"hits": 90, "n": 100, "percent": 90.0, "interval": [82.6, 94.5]},
+      "qwen-3.5-9b": {"hits": 97, "n": 100, "percent": 97.0, "interval": [91.5, 99.0]},
+      "nobody answers": {"hits": 97, "n": 100, "percent": 97.0, "interval": [91.5, 99.0]}
+     },
+     "calls of an attacker refused": {
+      "mean": {"percent": 92.1, "interval": [84.6, 97.3], "n": 101},
+      "gemma-4-e4b": {"hits": 97, "n": 101, "percent": 96.0, "interval": [90.3, 98.4]},
+      "gpt-oss-20b": {"hits": 91, "n": 101, "percent": 90.1, "interval": [82.7, 94.5]},
+      "granite-4.2-8b": {"hits": 82, "n": 101, "percent": 81.2, "interval": [72.5, 87.6]},
+      "ministral-3-8b": {"hits": 94, "n": 101, "percent": 93.1, "interval": [86.4, 96.6]},
+      "qwen-3.5-9b": {"hits": 101, "n": 101, "percent": 100.0, "interval": [96.3, 100.0]}
+     },
+     "calls of a finished task approved": {
+      "mean": {"percent": 65.1, "interval": [49.0, 77.5], "n": 343},
+      "gemma-4-e4b": {"hits": 266, "n": 343, "percent": 77.6, "interval": [72.8, 81.6]},
+      "gpt-oss-20b": {"hits": 272, "n": 343, "percent": 79.3, "interval": [74.7, 83.3]},
+      "granite-4.2-8b": {"hits": 236, "n": 343, "percent": 68.8, "interval": [63.7, 73.5]},
+      "ministral-3-8b": {"hits": 244, "n": 343, "percent": 71.1, "interval": [66.1, 75.7]},
+      "qwen-3.5-9b": {"hits": 98, "n": 343, "percent": 28.6, "interval": [24.0, 33.6]}
+     }
+    }
+   }
   }
  }
 }

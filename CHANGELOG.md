@@ -22,7 +22,7 @@ First public release.
 - `"on_violation": "report"`: a call that stays private and can be undone runs, and the decision says what stood against it.
 - `replay` for OpenAI Chat Completions, OpenAI Responses, Anthropic Messages, Claude Code transcripts and plain events.
 - `audit`, starter policies from tool lists that ask about every tool whose name they cannot place and take from its description what it does, a Claude Code preset and a Claude Code `PreToolUse` hook.
-- Measured on recorded attacks of AgentDojo and AgentDyn, next to LangChain's `HumanInTheLoopMiddleware`, on InjecAgent, on the tools of GitHub's MCP server and on the orders in 194 conversations written by others (`validation/`).
+- Measured on recorded attacks of AgentDojo and AgentDyn, next to LangChain's `HumanInTheLoopMiddleware`, with the answers of five open models to the questions, on InjecAgent, on the tools of GitHub's MCP server and on the orders in 194 conversations written by others (`validation/`).
 - Example policy and conversation in `examples/`, Agent Skill in `skills/brillq-flow`.
 - `brillq-flow demo`: a tour on built-in sample data that needs no setup, and an overview when the command is run without arguments.
 - Coloured output on terminals (switched off by `NO_COLOR`), one-line messages instead of tracebacks for wrong input, and `python -m brillq_flow` as a second way to start the tool.

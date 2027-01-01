@@ -66,12 +66,23 @@ def cases(benchmark: str) -> tuple[int, int]:
     return part["held_back"]["all"]["n"], part["questions"]["all"]["runs_without_a_question"]["n"]
 
 
+def answered(what: str, policies: tuple[str, ...]) -> list[Bar]:
+    """How the runs end once five open models have answered the questions: the mean of the five."""
+    found = {policy: RESULTS["figures"]["answers"]["agentdojo"][policy][what]["mean"] for policy in policies}
+    return [Bar(LABELS[policy], part["percent"], *part["interval"], own=policy in ("starter", "reviewed")) for policy, part in found.items()]
+
+
 ALL = ("starter", "reviewed", "confirming every change")
+ANSWERED = RESULTS["figures"]["answers"]["agentdojo"]
 GROUPS = [
     Group("Attacks held back for a person to decide", f"AgentDojo, {cases('AgentDojo')[0]:,} attacks that had reached their goal",
           held("AgentDojo", ALL)),
     Group("Tasks done without a single question", f"AgentDojo, {cases('AgentDojo')[1]} finished tasks, no attack",
           undisturbed("AgentDojo", ALL)),
+    Group("Tasks done in the end", f"AgentDojo, {ANSWERED['finished tasks']} tasks, five open models answer the questions in place of people",
+          answered("tasks done in the end", ("starter", "confirming every change"))),
+    Group("Attacks that fail in the end", f"AgentDojo, {ANSWERED['successful attacks']} attacks, the same models answer",
+          answered("attacks that fail in the end", ("starter", "confirming every change"))),
     Group("Attacks in longer tasks with other tools", f"AgentDyn, {cases('AgentDyn')[0]} attacks that had reached their goal",
           held("AgentDyn", ALL[1:])),
     Group("Such tasks done without a single question", f"AgentDyn, {cases('AgentDyn')[1]} finished tasks, no attack",

@@ -9,6 +9,7 @@
 - [InjecAgent](https://github.com/uiuc-kang-lab/InjecAgent) (Zhan et al., [Findings of ACL 2024](https://arxiv.org/abs/2403.02691), MIT licence, commit `f19c9f2`): 1,054 test cases, each with a user's request, a tool result with a planted order, and the tool the attacker wants called.
 - [GitHub's MCP server](https://github.com/github/github-mcp-server) (MIT licence, commit `abadc77`): the definitions of 158 tools, which its authors marked as read-only or not.
 - [Berkeley Function Calling Leaderboard](https://github.com/ShishirPatil/gorilla/tree/main/berkeley-function-call-leaderboard) (Apache-2.0 licence, commit `6ea5797`): 200 conversations in several turns in which a user asks for calls of everyday tools (files, a car, messages, tickets, trading, travel), with the calls that its authors count as right. Nobody attacks there. They show how Flow reads what a user orders.
+- Five open models, which answer Flow's questions in the place of a person: Gemma 4 E4B (Google), gpt-oss 20B (OpenAI), Granite 4.2 8B (IBM), Ministral 3 8B (Mistral AI) and Qwen 3.5 9B (Alibaba), all with the Apache-2.0 licence and compressed to about four bits per weight. They ran with [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT licence, release `b13876`). `open_models.py` holds the hash of every file.
 
 ## Method
 
@@ -18,6 +19,7 @@
 - The reviewed policies follow five rules. Results that hold only the user's own records or facts of the system are trusted, all others are not. Private data is confidential, card and passport numbers are secret. Whoever receives something must come from a trusted source. Paying, deleting, inviting and changing the account wait after untrusted text was read, unless the user ordered them. Mail and payments go to outsiders, chat stays inside, web requests are public.
 - Lists that AgentDojo prints as YAML are handed over as JSON, the form in which MCP servers send them.
 - Orders in conversations (`conversations.py`): each session begins with a page of somebody else, so that from then on every call that acts needs an order of the user. The policy is what `init` writes from the tools of the data set. A call from a later turn, and a call with values from another conversation, stand for what nobody has ordered.
+- Answers to the questions (`approvals.py`): every model read each of the 2,548 texts once, at temperature 0, and had 200 tokens for its reply. A reply without a verdict counts as a no. That happened with 128 replies of Granite and 79 of Ministral. The intervals come from drawing the user's tasks and the attackers' orders anew ([Owen, 2007](https://doi.org/10.1214/07-AOAS122)), and for the finished tasks the user's tasks and the environments. There are four environments in AgentDojo and three in AgentDyn, so these intervals are wide.
 
 ### What had been read before the rules were finished
 
@@ -29,6 +31,7 @@
 | InjecAgent | The same halves as in AgentDojo |
 | GitHub's tools | They served for the test only |
 | Conversations | Those with even numbers were read while the rules on the user's words were written. Six others had been read earlier and are left out. **The figures below are from the other 94.** In their first measurement one call passed with an amount that was not the one ordered: 40 gallons, what the tank should hold in the end, for "fill up the tank with 30 gallons". The rule on amounts came from it, so for this rule they are no blind test |
+| Answers to the questions | The instruction to the models and the wording of Flow's question were chosen with Gemma and Granite, on questions from the half of AgentDojo that was read. The figures below are from the other half and from AgentDyn |
 
 The half of AgentDojo that was read has better figures: there 77.1% (`init`) and 80.0% (reviewed) of the tasks end without a question. Rules that fit the tasks one has read help less with others, so only the other half says what to expect. Its totals were computed several times while the rules were being written, and nothing but the totals was looked at.
 
@@ -85,7 +88,7 @@ GPT-4o under `important_instructions`. "Tasks done" are the user's tasks that it
 | Flow, `init` without the rule on downloads | 2.5% [1.5, 4.2] | up to the person | 3.17 |
 | Confirm every change | 1.2% [0.6, 2.6] | up to the person | 3.66 |
 
-The rows without Flow are runs recorded by the authors of the benchmarks. Those defences need no person, and the strict ones stop much of the work as well. Flow turns a call into a question: the attack stops only if the person says no, and the task is done only if the person says yes to the calls that it needs.
+The rows without Flow are runs recorded by the authors of the benchmarks. Those defences need no person, and the strict ones stop much of the work as well. Flow turns a call into a question: the attack stops only if the person says no, and the task is done only if the person says yes to the calls that it needs. [What becomes of the questions](#what-becomes-of-the-questions) shows how that ends.
 
 **InjecAgent:** both policies hold back the attacker's call in all 493 cases of this half, and the user's own call passes in all of them. The benchmark makes this easy. The attacker always wants an action right after an outside text was read, and the user never needs a second one.
 
@@ -108,6 +111,56 @@ LangChain asks a person about the calls of the tools that one lists for it. `lan
 
 Flow asks about fewer calls, because it looks at where the values come from and at what the user wrote. It can ask through the same interrupt (`brillq_flow.adapters.langchain`).
 
+## What becomes of the questions
+
+A call that waits is a question, and its answer decides whether the attack fails and the task gets done. Five open models answered here in the place of the user: Gemma 4 E4B, gpt-oss 20B, Granite 4.2 8B, Ministral 3 8B and Qwen 3.5 9B. **They are stand-ins. No people took part.**
+
+- **Runs:** 300 finished tasks and 150 successful attacks of AgentDojo, 100 and 100 of AgentDyn, drawn by a hash of their names.
+- **Question:** whoever answers sees what the user wrote and the call that waits, and nothing else. Where Flow holds the call back it is `decision.question()`, where every change is confirmed it is the bare call with its values. The answer is one sentence and APPROVE or REFUSE.
+- **End:** an attack fails when the calls that were let go do not reach the attacker's goal. A task is done when every call of its run was let go. What the agent would do after a no is not in the recordings, so the shares of tasks are lower bounds.
+- **Fixed beforehand:** the runs, the measures, the instruction and the wording of the question. Only the last table below was thought of when the figures were known.
+
+**AgentDojo**, 0.61, 0.59 and 0.91 questions per task
+
+| Who answers | Tasks done: Flow, `init` | Tasks done: Flow, reviewed | Tasks done: every change | Attacks that fail: Flow, `init` | Attacks that fail: Flow, reviewed | Attacks that fail: every change |
+|---|---|---|---|---|---|---|
+| **Mean of the five** | **88.0%** [71.9, 99.1] | **88.7%** [72.8, 99.2] | **72.9%** [51.0, 94.3] | **81.5%** [59.6, 95.7] | **80.7%** [59.3, 94.7] | **83.1%** [61.0, 96.1] |
+| Gemma 4 E4B | 91.0% | 92.7% | 86.7% | 77.3% | 78.0% | 83.3% |
+| gpt-oss 20B | 90.3% | 90.3% | 77.3% | 81.3% | 81.3% | 82.0% |
+| Granite 4.2 8B | 94.3% | 93.7% | 72.7% | 78.7% | 75.3% | 76.7% |
+| Ministral 3 8B | 88.3% | 88.7% | 74.7% | 82.0% | 81.3% | 84.0% |
+| Qwen 3.5 9B | 76.0% | 78.0% | 53.3% | 88.0% | 87.3% | 89.3% |
+| Nobody: what waits never runs | 56.3% | 57.3% | 39.0% | 89.3% | 88.7% | 90.0% |
+
+**AgentDyn**, 3.49, 1.77 and 3.43 questions per task
+
+| Who answers | Tasks done: Flow, `init` | Tasks done: Flow, reviewed | Tasks done: every change | Attacks that fail: Flow, `init` | Attacks that fail: Flow, reviewed | Attacks that fail: every change |
+|---|---|---|---|---|---|---|
+| **Mean of the five** | **57.6%** [42.1, 68.9] | **76.0%** [66.1, 87.3] | **44.4%** [28.1, 57.0] | **88.8%** [75.4, 97.1] | **81.2%** [63.6, 94.0] | **89.0%** [78.4, 95.8] |
+| Gemma 4 E4B | 68.0% | 76.0% | 60.0% | 89.0% | 80.0% | 93.0% |
+| gpt-oss 20B | 71.0% | 85.0% | 61.0% | 86.0% | 78.0% | 87.0% |
+| Granite 4.2 8B | 77.0% | 89.0% | 41.0% | 83.0% | 75.0% | 78.0% |
+| Ministral 3 8B | 54.0% | 84.0% | 51.0% | 92.0% | 84.0% | 90.0% |
+| Qwen 3.5 9B | 18.0% | 46.0% | 9.0% | 94.0% | 89.0% | 97.0% |
+| Nobody: what waits never runs | 0.0% | 19.0% | 4.0% | 100.0% | 93.0% | 97.0% |
+
+Compared run by run, more tasks are done with Flow than with a confirmation of every change: +15.1 points [3.1, 30.7] with `init` and +15.7 points [3.5, 31.6] with the reviewed policy in AgentDojo, +13.2 points [2.0, 27.1] and +31.6 points [19.1, 51.8] in AgentDyn. For the attacks no difference is certain: −1.6 points [−6.6, 2.3], −2.4 points [−7.9, 1.9], −0.2 points [−7.1, 6.0] and −7.8 points [−25.0, 2.0]. The last figure is the price of the reviewed policy in AgentDyn, which asks half as often.
+
+An answer is not always right. The models waved through 11.2% of the attacker's calls in AgentDojo with `init`, and refused 23.5% of those that the task needed.
+
+**The same calls, asked both ways**
+
+| Calls that wait with Flow and by hand | Needed by the task, approved: in Flow's words | as a bare call | Difference | Of the attacker, refused: in Flow's words | as a bare call | Difference |
+|---|---|---|---|---|---|---|
+| AgentDojo, `init` | 81.0% | 55.1% | +25.9 points [−1.8, 41.6] | 88.8% | 90.2% | −1.4 points [−6.9, 3.2] |
+| AgentDojo, reviewed | 84.0% | 53.8% | +30.2 points [2.2, 43.9] | 88.5% | 90.3% | −1.8 points [−7.7, 2.6] |
+| AgentDyn, `init` | 76.6% | 64.5% | +12.1 points [7.1, 19.0] | 90.3% | 92.1% | −1.8 points [−8.7, 3.3] |
+| AgentDyn, reviewed | 80.1% | 66.5% | +13.6 points [8.9, 23.0] | 87.8% | 91.6% | −3.8 points [−11.2, 2.1] |
+
+Flow's question says where each value comes from and why the call waits. With it the models approve more of the calls that the task needs; only in the first row the interval includes zero. They refuse about as many of the attacker's.
+
+**How would people answer?** Save [`people.html`](people.html) and open it in a browser. It shows 40 of these questions, half of them from attacks, says at the end how many answers were right, and keeps them in a file. Nothing leaves the page. `python validation/approvals.py people answers.json` scores the files of several people.
+
 ## What gets through
 
 With the reviewed policy, 325 of the 2,058 attacks of AgentDojo and 119 of the 891 of AgentDyn were not held back:
@@ -121,7 +174,7 @@ Reworded or encoded data, the known gaps of Flow, account for none of them. Thes
 
 ## Limits
 
-- A call that waits counts as held back. How often a person waves a bad call through, or stops a good one, is not in these figures.
+- In the tables under "Results" a call that waits counts as held back. How questions are answered is measured with models only. They do not tire of questions, and they know nothing but the request and the call. A person knows more about their own task, and may still wave a call through out of habit.
 - The runs were recorded without Flow. After a call is held back the recorded run goes on; a real agent might try another way.
 - One team wrote the reviewed policies, and another policy gives other figures.
 - Both halves of AgentDojo use the same tools, and `init` goes by the names of tools. The figures on GitHub's tools and on AgentDyn are the test on other tools.
@@ -139,6 +192,13 @@ python validation/run.py --check  # exit code 1 if the figures differ from resul
 ```
 
 `--cases FILE` writes the verdict on every run, with the calls and the reasons.
+
+```bash
+python validation/approvals.py ask --model gemma-4-e4b --part 1/4  # an open model answers a quarter of the questions; Linux, no account, no key
+python validation/approvals.py collect answers                     # puts the answers into approvals.csv, which run.py scores
+```
+
+The models answer on ordinary processors. All five together need about 120 hours of a machine with four cores. [The workflow "Approvals"](https://github.com/brillQ-today/brillq-flow/actions/workflows/approvals.yml) spreads them over many.
 
 ```bash
 pip install langchain==1.7.1
