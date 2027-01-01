@@ -291,7 +291,8 @@ def choose(benchmark: str, runs: Path) -> tuple[list[str], dict[str, str]]:
 
 def rows_of(directory: Path, benchmark: str, jobs: int | None = None) -> tuple[list[str], list[dict[str, Any]]]:
     """The models of a benchmark, and every run that is looked at."""
-    fetch(benchmark, directory)
+    for source in SOURCES:  # the tools of all of them are read together
+        fetch(source, directory)
     models, wanted = choose(benchmark, directory / benchmark / "runs")
     with ProcessPoolExecutor(jobs or os.cpu_count()) as pool:
         rows = list(pool.map(measure_run, [(str(directory), benchmark, name, want) for name, want in wanted.items()], chunksize=50))

@@ -112,7 +112,7 @@ Reworded or encoded data, the known gaps of Flow, account for none of them. Thes
 
 ```bash
 pip install -e . -r validation/requirements.txt
-python validation/run.py          # downloads 65 MB, takes about two minutes, writes results.json
+python validation/run.py          # downloads 80 MB, takes one to two minutes, writes results.json
 python validation/run.py --check  # exit code 1 if the figures differ from results.json
 ```
 

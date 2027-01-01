@@ -24,7 +24,6 @@ from common import (
     HERE,
     MAIN_ATTACK,
     SOURCES,
-    fetch,
     half,
     policies,
     rows_of,
@@ -187,8 +186,6 @@ def figures_of_injecagent(cases: dict[str, list[dict[str, Any]]]) -> dict[str, A
 
 
 def measure(directory: Path, jobs: int, cases_file: str | None) -> dict[str, Any]:
-    fetch("injecagent", directory)
-    fetch("github", directory)
     models, rows = rows_of(directory, "agentdojo", jobs)
     models_dyn, rows_dyn = rows_of(directory, "agentdyn", jobs)
     data = directory / "injecagent/data"

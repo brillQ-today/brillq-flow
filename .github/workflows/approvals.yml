@@ -20,6 +20,9 @@ on:
       earlier:
         description: Number of an earlier run, to put its replies together. Nothing is asked then.
         default: ""
+      machines:
+        description: How many machines may work side by side. Fewer leave room for the tests of other repositories.
+        default: "14"
 
 permissions:
   contents: read
@@ -32,7 +35,7 @@ jobs:
     timeout-minutes: 355
     strategy:
       fail-fast: false
-      max-parallel: 14  # leaves machines for the tests of all repositories
+      max-parallel: ${{ fromJSON(inputs.machines) }}
       matrix:
         model: ${{ fromJSON(inputs.models) }}
         part: ${{ fromJSON(inputs.parts) }}
