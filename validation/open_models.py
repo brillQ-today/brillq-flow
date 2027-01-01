@@ -1,5 +1,5 @@
 """Open models on this machine: a file with the weights from Docker Hub and an engine from its release on GitHub,
-both checked against their hashes, and a local server that answers questions. Needs Linux on x86-64 and no account.
+both checked against their hashes, and a local server that answers questions. Needs Linux on x86-64 or ARM and no account.
 
 The weights are compressed to about four bits each, which is how these models are usually run on ordinary computers.
 """
@@ -9,6 +9,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import json
+import platform
 import subprocess
 import tarfile
 import time
@@ -18,9 +19,9 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
-ENGINE = {"name": "llama.cpp", "version": "b13876", "licence": "MIT",
-          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13876/llama-b13876-bin-ubuntu-x64.tar.gz",
-          "sha256": "c6d9e1fc078b2e0de8321f014c93356b2495ccc4522482e255e5f45b161c4fe5"}
+ENGINE = {"name": "llama.cpp", "version": "b13876", "licence": "MIT", "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13876/",
+          "x86_64": ("llama-b13876-bin-ubuntu-x64.tar.gz", "c6d9e1fc078b2e0de8321f014c93356b2495ccc4522482e255e5f45b161c4fe5"),
+          "aarch64": ("llama-b13876-bin-ubuntu-arm64.tar.gz", "064492b8eaf99e693dbd593ba5274e0969474e708c24edee91c2121a8ccb31cb")}
 NO_THINKING = {"chat_template_kwargs": {"enable_thinking": False}}
 MODELS: dict[str, dict[str, Any]] = {
     "gemma-4-e4b": {
@@ -83,7 +84,8 @@ def weights(model: str, cache: Path) -> Path:
 
 
 def engine(cache: Path) -> Path:
-    archive = _download(ENGINE["url"], cache / Path(ENGINE["url"]).name, ENGINE["sha256"])
+    name, sha256 = ENGINE[platform.machine()]
+    archive = _download(f"{ENGINE['url']}{name}", cache / name, sha256)
     folder = cache / f"llama-{ENGINE['version']}"
     if not folder.is_dir():
         with tarfile.open(archive) as packed:

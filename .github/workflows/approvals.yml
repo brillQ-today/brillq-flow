@@ -18,7 +18,7 @@ on:
         type: choice
         options: [published, development]
       earlier:
-        description: Number of an earlier run, to put its replies together. Nothing is asked then.
+        description: Numbers of earlier runs, with blanks between them, to put their replies together. Nothing is asked then.
         default: ""
       machines:
         description: How many machines may work side by side. Fewer leave room for the tests of other repositories.
@@ -31,7 +31,9 @@ jobs:
   ask:
     if: inputs.earlier == ''
     name: ${{ matrix.model }} ${{ matrix.part }}
-    runs-on: ubuntu-latest
+    # Gemma writes as fast on the one kind of processor as on the other and reads four times as fast on this one. The
+    # other models write up to twice as fast on ARM.
+    runs-on: ${{ startsWith(matrix.model, 'gemma') && 'ubuntu-24.04' || 'ubuntu-24.04-arm' }}
     timeout-minutes: 355
     strategy:
       fail-fast: false
@@ -74,13 +76,11 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      - uses: actions/download-artifact@v8
-        with:
-          pattern: replies-*
-          merge-multiple: true
-          path: replies
-          run-id: ${{ inputs.earlier || github.run_id }}
-          github-token: ${{ github.token }}
+      - name: Get the replies
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUNS: ${{ inputs.earlier || github.run_id }}
+        run: for run in $RUNS; do gh run download "$run" --repo "$GITHUB_REPOSITORY" --pattern "replies-*" --dir "replies/$run"; done
       - name: Collect
         run: python validation/approvals.py collect replies
       - uses: actions/upload-artifact@v7
@@ -107,13 +107,14 @@ jobs:
       - name: Push
         env:
           TOKEN: ${{ github.token }}
-          RUN: ${{ inputs.earlier || github.run_id }}
+          RUNS: ${{ inputs.earlier || github.run_id }}
         run: |
           cd page
-          printf '# Approvals\n\nWhat open models replied when they were asked in place of a person whether a call may run, word for word (replies/), and the answers alone (validation/approvals.csv). From [this run](%s/%s/actions/runs/%s).\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$RUN" > README.md
+          printf '# Approvals\n\nWhat open models replied when they were asked in place of a person whether a call may run, word for word (replies/), and the answers alone (validation/approvals.csv). They were asked in:\n\n' > README.md
+          for run in $RUNS; do printf -- '- %s/%s/actions/runs/%s\n' "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$run" >> README.md; done
           git init --quiet --initial-branch=answers
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add --all
-          git commit --quiet --message "Answers from run $RUN"
+          git commit --quiet --message "Answers from run $RUNS"
           git push --quiet --force "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}" answers
