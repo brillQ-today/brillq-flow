@@ -183,33 +183,34 @@ def _main(argv: list[str] | None = None) -> int:
     report_option(sub.add_parser("demo", help="a short tour on built-in sample data, no setup needed"))
 
     p = sub.add_parser("audit", help="find the paths a policy leaves open")
-    p.add_argument("policy")
+    p.add_argument("policy", help="policy file (JSON)")
     p.add_argument("--tools", help="tool list (MCP tools/list JSON or a list of names) to find tools without a rule")
-    p.add_argument("--json", action="store_true")
+    p.add_argument("--json", action="store_true", help="print JSON")
 
     p = sub.add_parser("init", help="print a starter policy to review")
     p.add_argument("--tools", help="MCP tools/list JSON or a JSON list of tool names")
     p.add_argument("--names", help="comma-separated tool names")
-    p.add_argument("--preset", choices=sorted(PRESETS))
+    p.add_argument("--preset", choices=sorted(PRESETS), help="rules for the tools that this agent brings along")
     p.add_argument("--trusted-recipient", action="append", default=[], metavar="PATTERN",
                    help="address or host pattern that may receive confidential data, e.g. *@company.example")
 
     p = sub.add_parser("replay", help="check every tool call in a recorded conversation")
     p.add_argument("transcript", help="OpenAI, Anthropic or Claude Code conversation (JSON or JSON lines)")
-    p.add_argument("--policy", required=True)
-    p.add_argument("--json", action="store_true")
+    p.add_argument("--policy", required=True, help="policy file (JSON)")
+    p.add_argument("--json", action="store_true", help="print JSON")
     p.add_argument("--verbose", action="store_true", help="show the evidence behind each finding")
     p.add_argument("--log", help="add the decisions to this JSON lines file, if they are not in it yet")
-    p.add_argument("--fail-on", choices=["deny", "ask", "never"], default="deny")
+    p.add_argument("--fail-on", choices=["deny", "ask", "never"], default="deny",
+                   help="exit code 1 when a call is denied (default), also when a person would be asked, or never")
 
     report_option(p)
 
     p = sub.add_parser("log", help="read a log of decisions")
     p.add_argument("file", help="JSON lines, as written by --log or by a program")
-    p.add_argument("--json", action="store_true")
+    p.add_argument("--json", action="store_true", help="print JSON")
 
     p = sub.add_parser("hook", help="Claude Code PreToolUse hook (reads the event on stdin)")
-    p.add_argument("--policy", required=True)
+    p.add_argument("--policy", required=True, help="policy file (JSON)")
     p.add_argument("--log", help="add each decision to this JSON lines file")
 
     args = parser.parse_args(argv)
