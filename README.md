@@ -295,6 +295,8 @@ Each is a module of `brillq_flow.adapters`: `langchain`, `openai_agents`, `pydan
 ## 🧾 The log
 
 ```python
+from brillq_flow import Flow, read_log
+
 flow = Flow("policy.json", log_file="decisions.jsonl")   # every decision is in the file as soon as it is made
 flow.save_log("decisions.jsonl")                         # or: add what the file does not hold yet
 flow.export_log("session.jsonl")                         # or: a full copy, which takes the place of what was there in one step
