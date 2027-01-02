@@ -9,6 +9,7 @@ from urllib.parse import unquote
 import pytest
 
 import brillq_flow
+from brillq_flow.cli import main
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -33,6 +34,14 @@ def test_links_lead_somewhere(name):
     assert sorted(file for file in files if not (ROOT / file).exists()) == []
     headings = {re.sub(r"[^\w\- ]", "", line.lower()).replace(" ", "-") for line in re.findall(r"^#+ (.+)$", text, re.M)}
     assert {target[1:] for target in targets if target.startswith("#")} <= headings
+
+
+def test_the_readme_shows_what_replay_and_audit_print(monkeypatch, capsys):
+    monkeypatch.chdir(ROOT)
+    monkeypatch.setenv("COLUMNS", "80")
+    for command in (["replay", "examples/inbox-agent.json", "--policy", "examples/policy.json", "--verbose"], ["audit", "examples/policy.json"]):
+        assert main(command) == 0
+        assert f"\n{capsys.readouterr().out.strip()}\n```\n" in read("README.md")
 
 
 @pytest.mark.skipif(not (ROOT / "validation").is_dir(), reason="the source archive has no measurement")
