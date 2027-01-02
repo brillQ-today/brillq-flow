@@ -10,6 +10,7 @@
 <p align="center"><b>Holds back tool calls that prompt injection may have caused, until a person decides.</b></p>
 
 <p align="center">
+  <a href="https://pypi.org/project/brillq-flow/"><img alt="Version on PyPI" src="https://img.shields.io/pypi/v/brillq-flow?style=flat-square&label=PyPI&labelColor=2A2F35&color=C9971C&logo=pypi&logoColor=white"></a>
   <a href="https://github.com/brillQ-today/brillq-flow/actions/workflows/ci.yml"><img alt="Status of the tests on Linux, macOS and Windows" src="https://img.shields.io/github/actions/workflow/status/brillQ-today/brillq-flow/ci.yml?branch=main&style=flat-square&labelColor=2A2F35&logo=github&logoColor=white&label=tests%20on%20Linux%20%C2%B7%20macOS%20%C2%B7%20Windows"></a>
   <a href="https://github.com/brillQ-today/brillq-flow/tree/coverage"><img alt="Share of the code that the tests run" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FbrillQ-today%2Fbrillq-flow%2Fcoverage%2Fbadge.json&style=flat-square&labelColor=2A2F35"></a>
   <a href="validation/README.md"><img alt="Status of the measurement on data made by others" src="https://img.shields.io/github/actions/workflow/status/brillQ-today/brillq-flow/validation.yml?branch=main&style=flat-square&labelColor=2A2F35&logo=github&logoColor=white&label=measured%20on%20data%20of%20others"></a>
@@ -48,7 +49,7 @@
 ## 🚀 Quick start
 
 ```bash
-pip install git+https://github.com/brillQ-today/brillq-flow
+pip install brillq-flow
 brillq-flow demo
 ```
 
@@ -138,13 +139,13 @@ What it adds to an agent loop, without changing the model or the framework:
 ## 📦 Install
 
 ```bash
-pip install git+https://github.com/brillQ-today/brillq-flow
+pip install brillq-flow
 ```
 
 Python 3.10 or newer, no dependencies. The adapters for [approval systems](#in-the-approval-system-that-you-have) need the package that they are for: `langchain`, `openai-agents`, `pydantic-ai` or `mcp`. Install it as well; the extra of the same name, such as `brillq-flow[langchain]`, asks for the same:
 
 ```bash
-pip install git+https://github.com/brillQ-today/brillq-flow langchain
+pip install brillq-flow langchain
 ```
 
 Run `brillq-flow` without arguments for an overview and `brillq-flow --help` for every option. Output is coloured on a terminal (set `NO_COLOR=1` to switch that off). Wrong input gets a one-line message and exit code 2, not a traceback.
