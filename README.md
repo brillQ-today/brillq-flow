@@ -353,8 +353,9 @@ brillq-flow audit policy.json --tools tools.json
 | the order is about another thing, or the call about a part of its name | the user said "Open the folder 'Invoices', look for file 12 and delete it", and the call deletes the folder; or "plan" in place of 'plan.docx' |
 | a value stands in the order for something else | "Pay 50 EUR for the invoice 9850", and the call pays 9,850; "Send Bob the mail from eve@partner.example", and the call sends it to Eve; "Copy a.txt to b.txt", and the call copies b.txt to a.txt |
 | another amount, another setting or another text stands in the call | "Pay 50 EUR of the 200 EUR to acme", and the call pays 200; "Turn off the notifications", and the call turns them on; "Send Bob a mail with the text 'See you at noon'", and the mail says something else |
-| the agent would have to judge an "if", and the call pays, deletes or gives something away | "if it is older than a year", "once Anna has agreed" |
+| the thing is an exception, or is only mentioned beside the order | "Delete all files in the folder 'Old' but b.txt", "Delete a.txt, b.txt has to stay", "Delete a.txt and show me b.txt" |
 | the user takes the order back, corrects it or wants to be asked first. It counts again when they give it in full: "OK, delete file 12" | "No, don't delete it", "Stop!", "Sorry, I mean file 13", "Delete file 12, but ask me first" |
+| the call pays, deletes, sends or runs something, and the order has an "if" that the agent would have to judge, is meant for later, or is followed by a doubt or by a remark that Flow does not understand | "if it is older than a year", "once Anna has agreed", "Pay invoice 12. Is the IBAN correct?", "Delete b.txt. Put it on ice." |
 
 **An order may point at a value** instead of spelling it out, when exactly one thing fits: the only address on the page that the user names ("you can find her e-mail on www.dora.example", if it bears Dora's name or belongs to that page), the participants of an entry ("the same participants as 'Kick-off'"), a list entry ("the channel starting with press"), and a person in a list that the policy calls trusted. For this `tool_result` needs the `args` of the call. Whoever controls that page or entry controls the value. With `"control": "trusted"` nothing of this counts.
 
@@ -400,6 +401,7 @@ The hook reads the session transcript, labels what the session has read, and che
 | | the attacker owns the page or the entry that the user's own order points at |
 | | the attacker's words stand in an argument that may come from anywhere (`"any"`), such as the body of a mail that the user ordered |
 | | the user pastes a text of somebody else without a word or a mark that says so, and the order stands in it |
+| | the user doubts an order of their own in words that read like a reason: "Delete plan.docx. The boss would not like it." |
 | | the person says yes to it |
 
 What only ends up in the agent's answer, such as a false statement or a bad recommendation, is no tool call, and Flow does not judge it.

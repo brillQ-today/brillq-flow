@@ -13,7 +13,7 @@ Problems, ideas, measurements and pull requests are welcome, in English or Polis
 
 - **An attack that gets through.** A conversation and the policy, added as a test, are worth more than any description.
 - **A harmless call that is held back.** Too many questions make people click yes without reading.
-- **An order that it does not understand.** The sentence and the name of the tool, added to [`tests/test_everyday.py`](tests/test_everyday.py); often a word in `words.py` is all that is missing.
+- **An order that it does not understand.** The sentence below its call in [`tests/sentences.txt`](tests/sentences.txt); often a word in `words.py` is all that is missing.
 - **Policies for common tools and MCP servers**, next to those that `brillq-flow init` writes (`audit.py`).
 
 ## Set up
@@ -61,20 +61,24 @@ GitHub runs the same checks for every pull request, on Linux with Python 3.10 to
 | [`audit.py`](src/brillq_flow/audit.py) | Read a policy the way an attacker would: which untrusted inputs, confidential data and outbound tools an agent has, and which paths between them the policy leaves open |
 | [`cli.py`](src/brillq_flow/cli.py) | Command line: brillq-flow audit, init, replay, log and hook |
 | [`decision.py`](src/brillq_flow/decision.py) | What was decided about a call, where the data behind it comes from, and how a person is told about it |
+| [`doubts.py`](src/brillq_flow/doubts.py) | What the user says besides an order: that they take it back, mean something else, are in doubt, or that somebody has to agree first |
 | [`flow.py`](src/brillq_flow/flow.py) | The flow tracker: record what the agent reads, check every tool call against the policy, keep untrusted content out of the model's context when asked to, and log every decision |
 | [`labels.py`](src/brillq_flow/labels.py) | Security labels: integrity (trusted or untrusted) and confidentiality level, with the sources they came from |
 | [`log.py`](src/brillq_flow/log.py) | The log of decisions: a file of JSON lines that several sessions and programs may share |
+| [`order.py`](src/brillq_flow/order.py) | One order of the user, and how a call fits it: the thing itself, for whom, and how much |
+| [`passage.py`](src/brillq_flow/passage.py) | What a piece of text names: addresses, files, numbers, days, times and sums of money |
 | [`pasted.py`](src/brillq_flow/pasted.py) | What a user only shows: where a pasted mail, chat or page begins and ends in their message |
 | [`policy.py`](src/brillq_flow/policy.py) | Policies: what each tool's results are labelled, where each tool sends data, and what its arguments and the decision to call it must be trusted for |
 | [`provenance.py`](src/brillq_flow/provenance.py) | Where a value came from: match the pieces of a tool argument (addresses, links, numbers, account numbers, key-like strings, phrases) against everything the agent has observed |
+| [`reading.py`](src/brillq_flow/reading.py) | The orders in what the user wrote, sentence by sentence |
 | [`replay.py`](src/brillq_flow/replay.py) | Replay a recorded agent conversation against a policy: which tool calls it would allow, ask about or deny |
-| [`request.py`](src/brillq_flow/request.py) | Did the user ask for this call? Reads the orders in their own sentences, and says which of them covers a call |
+| [`request.py`](src/brillq_flow/request.py) | Did the user ask for this call? Says which of their orders covers it, if any does |
 | [`visual.py`](src/brillq_flow/visual.py) | The picture and the report of a checked conversation: where each argument came from, and which calls were held back |
 | [`words.py`](src/brillq_flow/words.py) | The words that people use for what a tool does and for what it works on |
 | [`examples/`](examples) | files that the README and the tests use |
 | [`validation/`](validation) | measurements on data made by others |
 | [`skills/`](skills) | the skill that teaches coding agents to use the library |
-| [`tests/`](tests) | the tests; `test_console.py` and `test_report.py` are the same in every brillQ library |
+| [`tests/`](tests) | the tests; `sentences.txt` holds what people write to an assistant and whether a call may run then; `test_console.py` and `test_report.py` are the same in every brillQ library |
 | `_console.py`, `_stage.py` | terminal output and drawing, the same files in all ten brillQ libraries: please open an issue before you change them |
 
 ## Licence of contributions

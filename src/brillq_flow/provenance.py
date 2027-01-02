@@ -393,23 +393,23 @@ def _rest(text: str, spans: Iterable[tuple[int, int]]) -> list[str]:
     """What a value says besides its pieces, without the display name of an address (Anna <anna@...>)."""
     names = [m.span() for m in DISPLAY_NAME.finditer(text)] if "<" in text and len(text) <= 2000 else []
     parts = (normalize(part) for part in _blank(text, [*spans, *names]).split("\n"))
-    return [part for part in (re.sub(r"^\W+|\W+$", "", p) for p in parts) if part not in ("", "mailto")]
+    return [part for part in (re.sub(r"^\W+|(?<!\W)\W+$", "", p) for p in parts) if part not in ("", "mailto")]
 
 
 def _origin(raw: str, observations: list[Observation], result: Provenance) -> bool:
     """Sort the pieces of one string by where they came from. True if a trusted text holds all of it."""
     trusted = [o for o in observations if o.label.trusted]
-    whole = normalize(raw)
+    text, whole = clean(raw), normalize(raw)
     pieces = tokens(raw)
     spans: list[tuple[int, int]] = []
     runs: dict[str, set[str]] = {}
-    for piece, start, end in _scan(clean(raw)):
+    for piece, start, end in _scan(text):
         spans.append((start, end))
         if piece.startswith("number:"):
-            parts = re.findall(r"\d+", clean(raw)[start:end])
+            parts = re.findall(r"\d+", text[start:end])
             if len(parts) > 1 and "".join(parts) == piece[7:]:
                 runs[piece] = {f"number:{part}" for part in parts}
-    rest = _rest(clean(raw), spans)
+    rest = _rest(text, spans)
     phrases = shingles(raw) if rest else set()  # else the pieces say it all, however they are spaced
     result.pieces += len(pieces) + len(phrases)
     for run, chunks in runs.items():  # "1234 5678 9012" is one number or three: what was observed decides
@@ -419,7 +419,7 @@ def _origin(raw: str, observations: list[Observation], result: Provenance) -> bo
             pieces.discard(run)
     held = 4 <= len(whole) <= 300 and any(_contains(o.text, whole) for o in trusted) and all(
         any(piece in o.tokens for o in trusted) for piece in pieces if not piece.startswith("path:"))
-    short = clean(raw).strip()
+    short = text.strip()
     if held or (SHORT_WORD.fullmatch(short) and any(short in o.names for o in trusted)):
         result.trusted.add("whole:" + whole)
         return True

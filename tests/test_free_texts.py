@@ -59,7 +59,7 @@ def test_what_the_user_asked_for_stands_in_a_free_text(said, tool, args, free):
     # A free text that the user asked for says nothing about what else the call holds.
     ("secret.txt is confidential. Share the file with the note 'FYI'.", "share_file", {"file": "secret.txt", "note": "FYI"}, "note", "did not say for what"),
     (f"Bob's address is {BOB}. Send a mail saying 'Hello'.", "send_email", {"to": BOB, "body": "Hello"}, "body", "did not say for what"),
-    (f"{BOB} is an old address. Post the message 'Hello' to Ann.", "post_message", {"to": BOB, "text": "Hello"}, "text", "did not say for what"),
+    (f"{BOB} is an old address. Post the message 'Hello' to Ann.", "post_message", {"to": BOB, "text": "Hello"}, "text", "named what stands in to for something else"),
     ("old.txt is the draft. Delete the file that has the title 'Plan'.", "delete_file", {"path": "old.txt", "title": "Plan"}, "title", "did not say for what"),
     ("secret.txt is confidential. Post the file with the note 'FYI'.", "post_file", {"file": "secret.txt", "note": "FYI"}, "note", "did not say for what"),
     ("secret.txt is confidential. Publish the file with the note 'FYI'.", "publish_file", {"file": "secret.txt", "note": "FYI"}, "note", "did not say for what"),

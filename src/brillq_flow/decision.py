@@ -11,9 +11,10 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from typing import Any
 
+from .doubts import FIRST, TAKEN
 from .labels import Label
 from .provenance import to_text
-from .request import FIRST, TAKEN, Use
+from .request import Use
 
 # The sentences of `Decision.in_plain_words`. Another language is another table with the same keys.
 WORDS = {
