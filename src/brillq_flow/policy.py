@@ -17,6 +17,20 @@ AUDIENCES = {"user": "secret", "internal": "confidential", "external": "public",
 ACTIONS = ("allow", "ask", "deny")
 
 
+def parse_json(text: str | bytes, where: object) -> Any:
+    """The value of a JSON text from ``where``, in any Unicode encoding. An object in which a key is written twice is
+    refused: which of the two counts depends on who reads the file, so a rule could vanish without a word."""
+    def once(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        found: dict[str, Any] = {}
+        for key, value in pairs:
+            if key in found:
+                raise ValueError(f"{where}: the key {json.dumps(key)} is written twice in one object")
+            found[key] = value
+        return found
+
+    return json.loads(text, object_pairs_hook=once)
+
+
 def _object(value: Any, what: str) -> dict[str, Any]:
     if value is None:
         return {}
@@ -227,7 +241,11 @@ class Policy:
 
     @classmethod
     def load(cls, path: str | Path) -> Policy:
-        return cls.from_dict(json.loads(Path(path).read_bytes()))  # any Unicode encoding, with or without a mark
+        data = parse_json(Path(path).read_bytes(), path)
+        try:
+            return cls.from_dict(data)
+        except ValueError as error:
+            raise ValueError(f"{path}: {error}") from None
 
     @classmethod
     def coerce(cls, value: Policy | dict[str, Any] | str | Path | None) -> Policy:

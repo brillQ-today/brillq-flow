@@ -7,7 +7,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import date
 
-from .provenance import FILE_ENDINGS, NUMBER, WORD, clean, normalize, pieces_of, tokens
+from .provenance import ACCOUNT, FILE_ENDINGS, NUMBER, WORD, clean, normalize, pieces_of, tokens
 from .words import CURRENCIES, THINGS, VERBS, quotations, quoted, replace_quotes, word_set
 
 MONEY = next(group for group in THINGS if "money" in group)
@@ -220,7 +220,8 @@ def sums_in(*texts: str) -> set[str]:
 
 def who_is_in(value: Passage) -> list[str]:
     """The addresses and accounts in a value, such as the one in "Ann <ann@x.example>", or the value as it is."""
-    return [piece.partition(":")[2] for piece in value.pieces if piece.startswith(("account:", "email:", "handle:"))] or [value.text]
+    return [piece.partition(":")[2] for piece in value.pieces
+            if piece.startswith(("email:", "handle:")) or ACCOUNT.fullmatch(piece)] or [value.text]
 
 
 def places_in(value: str, text: str) -> list[tuple[int, int]]:

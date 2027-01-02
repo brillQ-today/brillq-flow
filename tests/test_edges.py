@@ -26,9 +26,10 @@ POLICY = {
 
 
 def test_values_of_every_type_are_read_as_text():
-    assert to_text({"on": True, "off": [False, None]}) == "true\nfalse"
+    assert to_text({"on": True, "off": [False, None]}) == "on\ntrue\noff\nfalse"  # a key is a value like any other
     assert to_text([Decimal("12.50"), date(2026, 1, 31), b"raw \xff"]) == "12.50\n2026-01-31\nraw \ufffd"
-    assert to_text({"anna@company.example": 3.0}) == "3\nanna@company.example"
+    assert to_text({"anna@company.example": 3.0, 7: {"sk_live_4eC39HqLyjWDarjtT1zdp7dc": None}}) == (
+        "anna@company.example\n3\n7\nsk_live_4eC39HqLyjWDarjtT1zdp7dc")
 
 
 def test_something_that_only_looks_like_an_account_number():
@@ -140,8 +141,10 @@ def test_transcripts_with_entries_that_say_nothing():
         "not an object",
     ]
     steps, flow = replay(claude_code, POLICY)
-    assert [s.tool for s in steps] == ["pay"] and [o.source for o in flow.observations] == ["user"]
-    events = [{"event": "heartbeat"}, {"event": "user", "text": "Hello"}, {"event": "tool_result", "tool": "read_mail", "result": 42}]
+    # A record that is no message may have reached the model all the same: nobody vouches for it.
+    assert [s.tool for s in steps] == ["pay"] and [o.source for o in flow.observations] == ["progress", "user", "conversation"]
+    assert not flow.observations[0].label.trusted and not flow.observations[2].label.trusted and not flow.context.trusted
+    events = [{"event": "heartbeat", "time": 5}, {"event": "user", "text": "Hello"}, {"event": "tool_result", "tool": "read_mail", "result": 42}]
     _, flow = replay(events, POLICY)
     assert [o.source for o in flow.observations] == ["user", "read_mail"]
     openai = [{"role": "assistant", "tool_calls": [{"id": "1", "function": {"name": "count", "arguments": "{}"}}]},
@@ -152,7 +155,7 @@ def test_transcripts_with_entries_that_say_nothing():
 
 def test_the_command_line_with_a_plain_tool_list_and_evidence(tmp_path, capsys):
     tools = tmp_path / "tools.json"
-    tools.write_text(json.dumps(["send_mail", {"name": "read_mail"}, 7]), encoding="utf-8")
+    tools.write_text(json.dumps(["send_mail", {"name": "read_mail"}]), encoding="utf-8")
     assert main(["init", "--tools", str(tools)]) == 0
     assert set(json.loads(capsys.readouterr().out)["tools"]) == {"send_mail", "read_mail"}
     policy, run = tmp_path / "policy.json", tmp_path / "run.json"

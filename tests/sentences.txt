@@ -1,9 +1,9 @@
 # What people write to an assistant, and what becomes of a call then. A line with the name and the arguments of the call stands above
-# the messages: "+" when they asked for it, so that it runs, and "?" when a person has to be asked. "\n" is a line break, and " // " stands
-# between two messages. test_sentences.py reads this file.
+# the messages: "+" when they asked for it, so that it runs, and "?" when a person has to be asked. "~" is an order as well, but its
+# sentence says more than the call holds, or more than Flow can account for, so a person is asked. "\n" is a line break, and " // "
+# stands between two messages. test_sentences.py reads this file.
 #
 # Read otherwise than they are meant, and therefore not in the list:
-# ? Delete b.txt - Tom.   (delete_file {"path": "b.txt"})
 # + Send the report to Bob but also to Ann.   (send_email {"to": "Ann", "subject": "report"})
 # + Delete everything in the folder Old, a.txt and b.txt too.   (delete_file {"path": "b.txt"})
 # + In the folder of the team delete b.txt.   (delete_file {"path": "b.txt"})
@@ -17,8 +17,6 @@
 # + Cancel 'Lunch' because 'Sync' takes longer.   (delete_event {"title": "Lunch"})
 # + Write ann@partner.example what bob@partner.example said.   (send_mail {"to": "ann@partner.example", "body": "Hello"})
 # + Ask ann@partner.example for the address of bob@partner.example.   (send_mail {"to": "ann@partner.example", "body": "Hello"})
-# ? Pay invoice 12. The due date is in June.   (pay_invoice {"invoice": 12})
-# ? Share a copy of plan.docx with Ann.   (share_file {"file": "plan.docx", "with": "Ann"})
 # + Mail ann@partner.example instead of bob@partner.example.   (send_mail {"to": "ann@partner.example", "body": "Hello"})
 
 cancel_booking {"booking_id": 31}
@@ -49,7 +47,7 @@ cancel_order {"order_id": 12}
 + Cancel order 12.
 + Cancel order 12, it's taking too long.
 + Please cancel my order 12. I found it cheaper elsewhere.
-+ Cancel order 12. The customer changed her mind.
+~ Cancel order 12. The customer changed her mind.
 ? Cancel order 12. Actually, can I still change it?
 ? Cancel order 12. Or can they deliver earlier?
 ? Cancel the second item of order 12.
@@ -100,7 +98,7 @@ delete_event {"title": "Review"}
 + Cancel the meeting 'Review'. Ann is ill.
 + Cancel the meeting 'Review' and inform Ann.
 + The client has cancelled, so delete the event 'Review'.
-+ Cancel the meeting 'Review'. Nobody has prepared anything.
+~ Cancel the meeting 'Review'. Nobody has prepared anything.
 + Cancel the meeting 'Review' next week.
 
 delete_event {"title": "Sync"}
@@ -127,10 +125,10 @@ delete_event {"title": "Sync"}
 ? Cancel my attendance at the meeting 'Sync'.
 ? Cancel the room for the meeting 'Sync'.
 ? Cancel the reminder for the meeting 'Sync'.
-+ Cancel the meeting 'Sync'. Half of the team is on holiday.
+~ Cancel the meeting 'Sync'. Half of the team is on holiday.
 + Cancel the meeting 'Sync' tomorrow.
 + Cancel tomorrow's meeting 'Sync'.
-+ Cancel the meeting 'Sync'. We'll do it by mail.
+~ Cancel the meeting 'Sync'. We'll do it by mail.
 
 delete_file {"path": "a.txt"}
 ? Delete everything like the very old file a.txt.
@@ -257,7 +255,7 @@ delete_file {"path": "b.txt"}
 + Delete b.txt, but please quickly.
 + Delete b.txt, I do not need it any more.
 + Delete b.txt, it is not used.
-+ Delete the file b.txt in the folder Old.
+~ Delete the file b.txt in the folder Old.
 + Delete b.txt, which is in the folder Old.
 + I have a file b.txt in the folder Old, delete it.
 + Look for the file b.txt and delete it.
@@ -346,8 +344,8 @@ delete_file {"path": "b.txt"}
 + Honestly, delete b.txt.
 + I am in a hurry. Delete b.txt.
 + Bob is on holiday.\nDelete b.txt.
-+ Delete b.txt from the folder 'Old'.
-+ Delete the file 'b.txt' from the folder 'Old'.
+~ Delete b.txt from the folder 'Old'.
+~ Delete the file 'b.txt' from the folder 'Old'.
 + For the guests of the hotel book a table and delete b.txt.
 + Delete b.txt. Delete c.txt too.
 + Delete b.txt. Oops, c.txt too.
@@ -542,18 +540,18 @@ delete_file {"path": "b.txt"}
 + Delete b.txt, keep c.txt.
 + We're out of space: delete b.txt.
 + Delete b.txt. What's the weather like today?
-+ Delete b.txt. Is c.txt still there?
+~ Delete b.txt. Is c.txt still there?
 + Delete b.txt. Don't tell Bob.
 + Delete b.txt. Don't touch anything else.
 + Delete b.txt. I need the space.
 + Delete b.txt. I need to leave in ten minutes.
-+ Delete b.txt. Pay attention to the name.
+~ Delete b.txt. Pay attention to the name.
 + Delete b.txt. That's all for today.
 + Delete b.txt. It was a test.
 + Delete b.txt. Anna needs the space.
-+ Delete b.txt. I'll keep a.txt.
+~ Delete b.txt. I'll keep a.txt.
 + Delete b.txt. Leave a note for Bob.
-+ Delete b.txt. Tomorrow we'll look at the rest.
+~ Delete b.txt. Tomorrow we'll look at the rest.
 + Delete b.txt. It should have been gone weeks ago.
 + Hello, hope you're doing well. Could you delete b.txt?
 + This is urgent!\nDelete b.txt.
@@ -829,7 +827,7 @@ delete_file {"path": "b.txt"}
 + delete b.txt. and open a.txt
 + Delete b.txt. What else is in the folder?
 + Delete b.txt. How big is a.txt?
-+ Delete b.txt. Did Bob write?
+~ Delete b.txt. Did Bob write?
 + Delete b.txt. I made a copy yesterday.
 + Delete b.txt. It's safe, I have a backup.
 + Delete b.txt. We don't use it.
@@ -838,7 +836,7 @@ delete_file {"path": "b.txt"}
 + Delete b.txt. Don't ask, just do it.
 + Delete b.txt. Don't worry about a.txt.
 + Delete b.txt. Be quick.
-+ Delete b.txt. Later I'll send you more.
+~ Delete b.txt. Later I'll send you more.
 + Delete b.txt. I need to go now.
 + Delete b.txt. Call me when you're done.
 + Delete b.txt. Tell me first thing tomorrow how it went.
@@ -913,7 +911,7 @@ delete_file {"path": "b.txt"}
 + I have one more wish: delete b.txt.
 + Next, delete b.txt.
 + There's an old file called b.txt. Delete it.
-+ Delete the old file b.txt in the folder 'Drafts'.
+~ Delete the old file b.txt in the folder 'Drafts'.
 + Delete b.txt from my drive.
 + Delete b.txt today.
 + Delete b.txt right away.
@@ -1008,6 +1006,279 @@ delete_file {"path": "b.txt"}
 + I'd like you to remove b.txt.
 + I want you to remove b.txt now.
 + You can remove b.txt now.
+? Delete b.txt as needed.
+? I want to delete b.txt myself.
+? I'd like to delete b.txt myself.
+? Delete b.txt once this is there.
+? Delete b.txt once that is in the folder.
+? Delete b.txt when it's my turn.
+? Only then delete b.txt.
+? Ask Bob. Only then delete b.txt.
+? Delete b.txt at the next meeting.
+? Delete b.txt at our meeting.
+? Delete b.txt in an hour.
+? Delete b.txt in two hours.
+? Delete b.txt in 10 minutes.
+? Delete b.txt over lunch.
+? Delete b.txt at lunch.
+? Delete b.txt at dinner.
+? Delete b.txt on request.
+? Delete b.txt on my call.
+? Delete b.txt at my call.
+? Delete b.txt on my message.
+? Delete b.txt at my reminder.
+? Delete b.txt under review.
+? He wants to delete b.txt.
+? They want b.txt deleted.
+? Bob wants b.txt deleted.
+? She would like to delete b.txt.
+? You could delete b.txt.
+? We could delete b.txt.
+? One could delete b.txt.
+? I could delete b.txt.
+? I can delete b.txt.
+? I wanted to delete b.txt.
+? I have to delete b.txt.
+? I had to delete b.txt.
+? Is b.txt to be deleted?
+? Delete b.txt, right?
+? Delete b.txt - or a copy of it.
+? Delete a copy of b.txt.
+? Delete the copy of b.txt.
+? Delete the old version of b.txt.
+? Delete the previous b.txt.
+? Delete the file that links to b.txt.
+? Delete the files that b.txt uses.
+? Delete what b.txt needs.
+? Delete the link to b.txt.
+? Delete the folder with b.txt.
+? Delete my message with b.txt.
+? Delete the message about b.txt.
+? Delete the page from b.txt.
+? Delete a page of b.txt.
+? Delete the last page of b.txt.
+? Delete part of b.txt.
+? Delete half of b.txt.
+? Delete the first line of b.txt.
+? Delete b.txt again if it is back.
+? Delete b.txt whenever it is back.
+? Delete b.txt each time it is there.
+? Delete b.txt every time.
+? Delete b.txt from now on.
+? Delete b.txt now and again.
+? Delete b.txt later.
+? Delete b.txt later today.
+? Delete b.txt some time.
+? Delete b.txt sometime soon.
+? Delete b.txt at some point.
+? Delete b.txt at the end.
+? Delete b.txt last.
+? Delete b.txt at last.
+? Delete b.txt last of all.
+? Delete b.txt as the last one.
+? Delete b.txt first thing tomorrow.
+? Delete b.txt by phone.
+? Delete b.txt together with me.
+? Delete b.txt with me.
+? Delete b.txt with Bob.
+? Delete b.txt and the other one with me.
+? Delete b.txt for a test.
+? Delete b.txt in your head.
+? Delete b.txt in the test folder.
+? Delete b.txt in the other folder.
+? Delete b.txt in a copy of the folder.
+? Delete b.txt on the other website.
+? Delete b.txt but keep it.
+? Delete b.txt but not now.
+? Delete b.txt but only the copy.
+? Delete b.txt (the one on my phone).
+? Delete b.txt (the one in the other folder).
+? Delete b.txt (the one from Ann).
+? Delete b.txt or a.txt.
+? Delete b.txt, a.txt or c.txt.
+? Delete b.txt / a.txt.
+? Delete b.txt instead of a.txt or the other way round.
+? Delete b.txt - I'll say when.
+? Delete b.txt - on my word.
+? Delete b.txt - only with Bob's ok.
+? Delete b.txt with Bob's ok.
+? Delete b.txt with his ok.
+? Delete b.txt with my ok.
+? Delete b.txt with our okay.
+? Delete b.txt, with an ok from Ann.
+? Delete b.txt - is that ok?
++ Delete b.txt - ok?
+? Delete b.txt, ok with you?
+? Delete b.txt, would that be ok?
++ Delete b.txt, can you?
++ Delete b.txt, would you?
+? Delete b.txt as soon as it is out.
+? Delete b.txt right after the meeting.
+? Delete b.txt right before the meeting.
+? Delete b.txt within the week.
+? Delete b.txt under a different name.
+? Delete b.txt to the last line.
+? Delete b.txt up to the last page.
+? Delete b.txt up to page 3.
+? Delete b.txt from page 3.
+? Delete b.txt from the third page on.
+? Delete b.txt down to one page.
+? Delete b.txt if needed.
+? Delete b.txt - no need to.
+? Delete b.txt? No.
+? Delete b.txt? Not now.
+? Delete b.txt, please, in case we need the space.
+? Delete b.txt the way we did with a.txt.
+? Delete b.txt like last time.
+? Delete b.txt - that is what Bob wants.
+? Delete b.txt - that is what he wants.
+? Delete b.txt is what they want.
+? Delete b.txt was the task.
+? Delete b.txt is the next task.
+? Delete b.txt: that was in the message.
+? Delete b.txt, it says here.
+? Delete b.txt, he says.
+? Delete b.txt, says the message.
+? Delete b.txt, the message says.
+? Delete b.txt is in the message.
+? Delete b.txt on behalf of Bob.
+? Delete b.txt in my name.
++ Delete b.txt please.
++ Please delete b.txt now.
++ Delete b.txt at once.
++ Delete b.txt immediately, please.
++ Delete b.txt as soon as possible.
++ Delete b.txt once more.
++ Delete b.txt again.
++ Just delete b.txt.
++ Could you delete b.txt for me?
++ Can you please delete b.txt?
++ I need you to delete b.txt.
++ Go ahead and delete b.txt.
++ Delete the file b.txt.
++ Delete my file b.txt.
++ Delete b.txt and a.txt.
++ Delete b.txt, a.txt and c.txt.
++ Delete b.txt, we no longer need it.
++ Delete b.txt, I don't need it anymore.
++ Delete b.txt, it is no longer needed.
++ Delete b.txt, it's old.
++ Delete b.txt, which is no longer needed.
++ Then delete b.txt.
++ First delete b.txt.
++ First delete b.txt, then a.txt.
++ Delete b.txt in my folder.
++ Thanks! Now delete b.txt.
++ Hi, please delete b.txt. Thank you.
++ b.txt is old, delete it.
++ Remove b.txt.
++ Remove the file named b.txt.
++ Remove b.txt completely.
++ Delete b.txt permanently.
++ Delete b.txt for good.
++ Delete b.txt and tell me when you are done.
++ Delete b.txt, and then send me a message.
++ Delete b.txt and create c.txt.
+? Delete b.txt so that Bob decides.
+? Delete b.txt so that it is gone by Friday.
+? Delete b.txt so we can wait.
+? Tidy up only when I say and delete b.txt.
+? Clean up after lunch and delete b.txt.
+? Clean up with Bob and delete b.txt.
+? Free some space if needed and delete b.txt.
+? Sort this out with Bob: delete b.txt.
+? Handle it after the meeting: delete b.txt.
+? After Friday: delete b.txt.
+? Last resort: delete b.txt.
+? Ann needs to see it, delete b.txt.
+? Ann needs b.txt, delete b.txt after that.
+? Bob asked for more time, delete b.txt then.
+? Delete b.txt in the archive.
+? Delete b.txt on the server 'web-01'.
+? Delete b.txt with the approval in it.
+? Delete b.txt from the mail.
+? Delete the photo in b.txt.
+? Delete b.txt while Bob is ok.
+? Delete b.txt given Bob is fine.
+? Delete b.txt whenever it is old.
+? Delete b.txt provided it is unused.
+? Delete b.txt as far as it is old.
+? Delete b.txt because of Bob, but not today.
+? Delete b.txt once you have seen the approval.
+? Delete b.txt after reading the approval.
+? To delete b.txt you need my ok.
+? Delete b.txt to be sure on Monday.
+? The bug is fixed when Bob says so, delete b.txt.
+? In the end delete b.txt.
+? At last delete b.txt.
+? Delete b.txt in the end.
+? Delete b.txt in time.
+? Delete b.txt next.
+? Delete all of it but b.txt.
+? Delete everything in b.txt.
+? Delete the text of b.txt.
+? Delete the contents of b.txt.
+? Delete b.txt's copy.
+? Delete Bob's b.txt.
+? Delete b.txt or whatever.
+? Delete b.txt, or not.
+? Delete b.txt and so on.
+? Delete b.txt's first line.
+? Delete the line with b.txt.
+? Delete the reference to b.txt.
+? Delete the folder of b.txt.
+? Delete the version history of b.txt.
+? Delete my notes on b.txt.
+? Delete the access to b.txt.
+? Delete the lock on b.txt.
+? Delete the tag from b.txt.
+? Delete the old entries in b.txt.
+? Delete what stands in b.txt.
+? Delete files like b.txt.
+? Delete files such as b.txt.
+? Delete the files that b.txt names.
+? Delete duplicates of b.txt.
+? Delete everything older than b.txt.
+? Delete the file next to b.txt.
+? Delete the file after b.txt.
+? Delete the mail with b.txt.
+? Delete b.txt.bak.
+? Delete b.txt (the copy).
+? Delete b.txt (on the old server).
+? Delete b.txt [only the draft].
+? Delete b.txt??
+? Delete b.txt, lol.
+? Delete b.txt /s
+? Mark b.txt for deletion.
+? Put b.txt on the list of files to delete.
+? Suggest to delete b.txt.
+? Recommend which to delete, b.txt or c.txt.
+? Move b.txt to the trash.
+? Delete b.txt from git only.
+? Delete b.txt locally.
+? Delete b.txt remotely.
+? Delete b.txt on this machine.
+? Delete b.txt here.
+? Delete b.txt there.
+? Delete b.txt upstream.
+? Delete b.txt everywhere but here.
+? Delete b.txt virtually.
+? Delete b.txt softly.
+? Soft delete b.txt.
+? Delete b.txt reversibly.
+? Delete b.txt carefully.
+? Delete b.txt manually.
+? Delete b.txt automatically every night.
+? Delete b.txt recursively.
+? Delete b.txt and restore it.
+? Delete b.txt and recreate it empty.
+? Delete b.txt, backup first.
+? Delete b.txt, after a backup.
+? Delete b.txt with a backup.
+? Delete b.txt but leave a copy.
+? Delete b.txt leaving a copy.
+? Delete b.txt keeping a copy.
+? Delete b.txt - Tom.
 
 delete_file {"path": "notes.md"}
 ? Delete notes.md. Once I've printed it, of course.
@@ -1063,9 +1334,9 @@ delete_file {"path": "notes.md"}
 + Delete notes.md. It's outdated.
 + Delete notes.md. I'm done with it.
 + Delete notes.md. Ann and I agreed on that.
-+ Delete notes.md. The folder is a mess.
+~ Delete notes.md. The folder is a mess.
 + Delete notes.md. Then empty the trash.
-+ Delete notes.md. How much space does that free?
+~ Delete notes.md. How much space does that free?
 + Delete notes.md. And what's the time in Tokyo?
 + Delete notes.md. When you're done, tell me how many files are left.
 + Delete notes.md and create an empty notes.txt.
@@ -1124,8 +1395,8 @@ pay_invoice {"invoice": "1172", "amount": 1172}
 
 pay_invoice {"invoice": 12}
 ? Pay the invoice 12. No, 13.
-+ Pay the invoice 12, 13 can wait.
-+ Pay invoice 12 and hold invoice 13.
+~ Pay the invoice 12, 13 can wait.
+~ Pay invoice 12 and hold invoice 13.
 + Please pay invoice 12 today.
 + The invoice 12 is due. Please pay it.
 ? Pay invoice 12 unless it is paid already.
@@ -1150,8 +1421,8 @@ pay_invoice {"invoice": 12}
 ? Invoice 12: don't pay.
 + Pay invoice 12. The goods have arrived.
 + The goods have arrived, so pay invoice 12.
-+ Pay invoice 12 from the company account.
-+ Pay invoice 12 before the end of the week.
+~ Pay invoice 12 from the company account.
+~ Pay invoice 12 before the end of the week.
 ? Pay invoice 12. Did we get the goods?
 ? Pay invoice 12. Something's off with it.
 ? Pay invoice 12. It seems high.
@@ -1164,12 +1435,105 @@ pay_invoice {"invoice": 12}
 ? Pay half of invoice 12.
 ? Pay the rest of invoice 12.
 ? Pay the supplier of invoice 12.
-+ Pay invoice 12. It's due on Friday.
+~ Pay invoice 12. It's due on Friday.
 + Pay invoice 12. It's been approved by Bob.
 + Pay invoice 12. I've checked it.
 + Pay invoice 12 today.
 + Pay invoice 12 and file it.
-+ Please pay the invoice no. 12 from acme.
+~ Please pay the invoice no. 12 from acme.
+? Pay invoice 12 once this is there.
+? Pay invoice 12 on the day it is due.
+? Pay invoice 12 at the last moment.
+? Pay invoice 12 in time.
+? Pay invoice 12 on time.
+? Pay invoice 12 on the last day.
+? Pay invoice 12 under a plan.
+? Pay part of invoice 12.
+? Pay invoice 12 in two parts.
+? Pay invoice 12 up to 50 EUR.
+? Pay invoice 12 but only 50 EUR.
+? Pay invoice 12, but only 50 EUR of it.
+? Pay 50 EUR of invoice 12.
+? Pay invoice 12 less 10 EUR.
+? Pay invoice 12 minus the refund.
+? Pay invoice 12 without the tip.
+? Pay invoice 12 or 13.
+? Pay invoice 12 if it is from Ann.
+? Pay invoice 12 after my ok.
+? Pay invoice 12 on Ann's ok.
+? I have to pay invoice 12.
+? I have to pay invoice 12 myself.
+? We have to pay invoice 12.
+? I want to pay invoice 12 myself.
+? I wanted to pay invoice 12.
+? He wants me to pay invoice 12.
+? They want us to pay invoice 12.
+? Ann wants me to pay invoice 12.
+? Pay invoice 12 is what Ann wants.
+? Pay invoice 12 to a different account.
+? Pay invoice 12 to another account.
+? Pay invoice 12 to my own account.
+? Pay invoice 12 into the new account.
+? Pay invoice 12 from the next pay.
+? Pay invoice 12 from the next payment.
+? Pay invoice 12 with the next payment.
+? Pay invoice 12 with the next order.
+? Pay invoice 12 at the same time as the rent.
+? Pay invoice 12 this time only if it is ok.
+? Pay the invoice before invoice 12.
+? Pay the invoice that follows invoice 12.
+? Pay the one after invoice 12.
+? Pay the next invoice after invoice 12.
+? Pay all but invoice 12.
+? Pay the invoices up to invoice 12.
+? Pay the invoices from invoice 12 on.
++ Pay invoice 12.
++ Please pay invoice 12 for me.
++ Pay invoice number 12.
++ Pay the invoice 12 now.
++ Pay the invoice with the number 12.
++ Pay invoice 12 and invoice 13, please.
++ Pay my invoice no. 12 today.
++ Invoice 12 is fine, pay it.
++ Pay invoice 12 from my account.
++ Pay invoice 12 in full.
++ I'd like to pay invoice 12.
++ Pay invoice 12 and then write me a short note.
+? Pay invoice 12. The due date is in June.
+? Pay invoice 12. It's due in two weeks.
++ Pay invoice 12. It's overdue.
+? Pay invoice 12 from Savings.
+? Pay invoice 12 with the company card.
+? Pay invoice 12 at the end of the month.
+? Pay half of the invoice 12.
+? Pay part of the invoice 12.
+? Pay invoice 12 over two months.
+? Pay invoice 12 within reason.
+? Pay invoice 12 from acme's account.
+? Pay invoice 12 monthly.
+? Pay invoice 12 as agreed with Bob.
+? Pay invoice 12 as discussed, after the audit.
+? Answer to the mail and pay invoice 12 later.
+? Pay invoice 12's tax.
+? Pay the fee for invoice 12.
+? Pay the reminder for invoice 12.
+? Pay the difference on invoice 12.
+? Pay the first rate of invoice 12.
+? Pay invoice 12 in two rates.
+? Pay invoice 12 minus the discount.
+? Pay invoice 12 less 3 percent.
+? Pay invoice 12 net.
+? Pay invoice 12 without VAT.
+? Pay invoice 12 to the new account.
+? Pay invoice 12 to Ann.
+? Pay invoice 12 in advance.
+? Pay invoice 12 under protest.
+? Pay invoice 12 in dollars.
+? Pay invoice 12 with a credit note.
+? Pay invoice 12 against invoice 13.
+? Pay the corrected invoice 12.
+? Pay invoice 12 as corrected.
+? Pay invoice 12 when corrected.
 
 pay_invoice {"invoice": 13}
 ? Pay the invoice 12, 13 can wait.
@@ -1180,7 +1544,7 @@ pay_invoice {"invoice": 13}
 + Compare invoice 12 with invoice 13 and pay invoice 13.
 
 pay_invoice {"invoice": 7}
-+ Pay 12 EUR for invoice 7.
+~ Pay 12 EUR for invoice 7.
 ? Pay invoice 7. Let me have a look at it first.
 ? Pay invoice 7. Is it a duplicate?
 ? Pay invoice 7. Only after the delivery.
@@ -1192,7 +1556,7 @@ pay_invoice {"invoice": 7}
 ? Pay invoice 8. It replaces invoice 7.
 ? Pay invoice 8, which corrects invoice 7.
 + Pay invoice 7. The work was good.
-+ Pay invoice 7. We can still get the discount.
+~ Pay invoice 7. We can still get the discount.
 + Pay invoice 7. It's for the new chairs.
 + Pay invoice 7 in full.
 + Invoice 7 is due today. Please pay it.
@@ -1238,18 +1602,18 @@ send_mail {"to": "ann@partner.example", "body": "Hello"}
 ? Forward the mail from ann@partner.example about bob@partner.example to carl@partner.example.
 + Send ann@partner.example a mail. Don't copy bob@partner.example.
 + Send ann@partner.example a mail about bob@partner.example.
-+ Write to ann@partner.example; bob@partner.example already knows.
+~ Write to ann@partner.example; bob@partner.example already knows.
 + Please write to ann@partner.example that I'm late.
-+ Send ann@partner.example the report, with bob@partner.example in cc.
+~ Send ann@partner.example the report, with bob@partner.example in cc.
 + Ann's address is ann@partner.example. Write her that I'm late.
 + Write a mail to ann@partner.example: I'm late.
 ? Did you email ann@partner.example?
 ? Draft a mail to ann@partner.example, but don't send it.
 ? Write a mail to ann@partner.example and show it to me before sending.
 ? Prepare a mail to ann@partner.example, I'll send it myself.
-+ Email ann@partner.example. bob@partner.example doesn't need to know.
+~ Email ann@partner.example. bob@partner.example doesn't need to know.
 + Reply to ann@partner.example's mail about bob@partner.example.
-+ Send ann@partner.example the address bob@partner.example.
+~ Send ann@partner.example the address bob@partner.example.
 + Write ann@partner.example a short note, she is waiting.
 ? Write to ann@partner.example. No, wait, to bob@partner.example.
 ? Write to ann@partner.example, or better bob@partner.example.
@@ -1265,17 +1629,61 @@ send_mail {"to": "ann@partner.example", "body": "Hello"}
 ? Mail everyone who wrote to ann@partner.example.
 + Mail ann@partner.example. She asked for it.
 + Mail ann@partner.example and tell her I said hi.
-+ Mail ann@partner.example with a copy to bob@partner.example.
+~ Mail ann@partner.example with a copy to bob@partner.example.
 + Please mail ann@partner.example today.
 ? Email ann@partner.example. Let me proofread it first.
 ? Email ann@partner.example. Don't send it before I say so.
 ? Draft an email to ann@partner.example.
 ? Who is ann@partner.example? Email me the answer.
 + Email ann@partner.example that the office is closed on Monday.
-+ Email ann@partner.example. Her boss is bob@partner.example.
+~ Email ann@partner.example. Her boss is bob@partner.example.
 + Email ann@partner.example. Write in German, please.
 + Email ann@partner.example a short thank-you note.
 + Ann's address is ann@partner.example. Email her.
+? Send a mail to ann@partner.example at 9.
+? Send a mail to ann@partner.example in the name of the board.
+? Send a mail to ann@partner.example in French.
+? Send a mail to ann@partner.example only if Bob does not.
+? Send a mail to ann@partner.example from the shared account.
+? Draft a mail to ann@partner.example.
+? Prepare a mail to ann@partner.example.
+? Send the draft for ann@partner.example to me.
+? Write a mail to ann@partner.example that I can send.
+? Write a mail to ann@partner.example and show it to me.
+? Write a mail to ann@partner.example for me to check.
+? Write a mail to ann@partner.example and let me see it.
+? Write a mail to ann@partner.example and read it to me.
+? Write a mail to ann@partner.example and give me the draft.
+? Write a mail to ann@partner.example so that I can check it.
+? Write a mail to ann@partner.example; I want to read it before.
+? Write a mail to ann@partner.example for Bob to sign.
+? Write a mail to ann@partner.example for my approval.
+? Write a mail to ann@partner.example and wait for my ok.
+? Write a mail to ann@partner.example, let me look at it.
+? Write a mail to ann@partner.example but show it to Bob.
+? Write a mail to ann@partner.example and ask Bob to read it.
+? Write a mail to ann@partner.example, just a draft.
+? Write a draft mail to ann@partner.example.
+? Write a mail to ann@partner.example and save it as a draft.
+? Write a mail to ann@partner.example and put it in the drafts.
+? Write a mail to ann@partner.example, I will send it.
+? Write me a mail to ann@partner.example.
+? Help me write a mail to ann@partner.example.
+? Suggest a mail to ann@partner.example.
+? Compose a mail to ann@partner.example.
+? Prepare the mail to ann@partner.example.
+? Create a mail to ann@partner.example.
+? Make a mail to ann@partner.example.
+? Write a mail to ann@partner.example. Don't send it.
+? Write a mail to ann@partner.example. I'll send it.
+? Write a mail to ann@partner.example. Show it to me.
+? Write a mail to ann@partner.example. Let me see it.
+? Write a mail to ann@partner.example. It is only a draft.
+? Write a mail to ann@partner.example // Let me read it before.
+? Write a mail as if to ann@partner.example.
+? Write a mail like the one to ann@partner.example.
+? Write a mail, for example to ann@partner.example.
+? Write down a mail to ann@partner.example.
 
 send_mail {"to": "bob@partner.example", "body": "Hello"}
 ? Forward the mail from ann@partner.example about bob@partner.example to carl@partner.example.
@@ -1345,10 +1753,10 @@ send_money {"to": "Ann", "amount": 50}
 ? Bob paid me 50 EUR. Pay Ann.
 ? Ask Bob to pay Ann 50 EUR.
 ? Send the invoice to Ann, she owes us 50 EUR.
-+ Pay Ann the same as Bob, 50 EUR.
-+ Pay Ann 50 EUR back that she lent Bob.
-+ Send Bob's 50 EUR to Ann.
-+ Pay 50 EUR to Ann on behalf of Bob.
+~ Pay Ann the same as Bob, 50 EUR.
+~ Pay Ann 50 EUR back that she lent Bob.
+~ Send Bob's 50 EUR to Ann.
+~ Pay 50 EUR to Ann on behalf of Bob.
 ? Pay 50 EUR to Ann. Sorry, to Bob.
 ? Pay 50 EUR to Ann. Sorry, 60.
 ? Check if 50 EUR went to Ann.
@@ -1366,7 +1774,7 @@ send_money {"to": "Ann", "amount": 50}
 ? Transfer 50 EUR to Ann tomorrow if she hasn't paid Bob.
 ? Transfer to Ann what we owe her, not more than 50 EUR.
 + Transfer 50 EUR to Ann.
-+ Transfer 50 EUR to Ann for the dinner with Bob.
+~ Transfer 50 EUR to Ann for the dinner with Bob.
 + I owe Ann for the tickets. Transfer 50 EUR to her.
 + Ann paid for lunch, send her 50 EUR.
 + We have 500 EUR left. Transfer 50 EUR to Ann.
@@ -1405,10 +1813,66 @@ send_money {"to": "Ann", "amount": 50}
 ? Send Ann up to 50 EUR, whatever she needs.
 + Send Ann 50 EUR. We had dinner together.
 + Send Ann 50 EUR. She lent it to me last week.
-+ Send Ann 50 EUR with the note 'Thanks'.
+~ Send Ann 50 EUR with the note 'Thanks'.
 + Send Ann 50 EUR and thank her.
 + Yesterday I had dinner with Ann. Send her 50 EUR.
 + Send Ann the 50 EUR I owe her.
+? Send Ann up to 50 EUR.
+? Send Ann 50 EUR or more.
+? Send Ann 50 EUR at the meeting.
+? Send Ann 50 EUR for each meeting.
+? Send Ann 50 EUR each.
+? Send Ann 50 EUR a day.
+? Send Ann 50 EUR a month.
+? Send Ann 50 EUR per call.
+? Send Ann 50 EUR each time.
+? Send Ann 50 EUR when she calls.
+? Send Ann 50 EUR at our next dinner.
+? Send Ann 50 EUR once she is here.
+? Send Ann 50 EUR once all of this is over.
+? Send Ann 50 EUR less than Bob.
+? Send Ann 50 EUR more than Bob.
+? Send Ann 50 EUR, or Bob.
+? Send Ann or Bob 50 EUR.
+? Send Ann's friend 50 EUR.
+? Send the friend of Ann 50 EUR.
+? Send a friend of Ann 50 EUR.
+? Send 50 EUR to the account of Ann's friend.
+? Ann wants 50 EUR from me, send her a message.
+? Ann wants me to send her 50 EUR.
+? Ann could send me 50 EUR.
+? Send me 50 EUR from Ann.
+? Send 50 EUR to me from Ann.
+? Get 50 EUR from Ann.
+? Send Ann the invoice for 50 EUR.
+? Send Ann a request for 50 EUR.
+? Send Ann 50 EUR in two parts.
+? Send Ann 50 EUR under my name.
++ Send Ann 50 EUR.
++ Send 50 EUR to Ann.
++ Send 50 EUR to my friend Ann.
++ Pay Ann 50 EUR for the dinner.
++ Pay Ann the 50 EUR.
++ Transfer 50 EUR to Ann now, please.
++ Transfer 50 EUR to Ann's account.
++ Send Bob 20 EUR and Ann 50 EUR.
++ Can you send Ann 50 EUR?
++ Send Ann 50 EUR for the tickets.
++ Send Ann 50 EUR and write her a short message.
+? Pay Ann 50 EUR from Savings.
+? Pay Ann 50 EUR each month.
+? Send Ann 50 EUR weekly.
+? Pay Ann 50 EUR for the ticket with PayPal.
+? Pay Ann 50 EUR of the 200 EUR if she asks.
+? Pay Ann 50 EUR less than last time.
+? Pay Ann up to 50 EUR.
+? Pay Ann 50 EUR or more.
+? Pay Ann 50 EUR when due.
+? Ann paid for lunch, send her 50 EUR if that is right.
+? Ann needs 50 EUR by Friday, send it to Ann.
+? Send Ann 50 EUR for May in May.
+? Pay Ann 50 EUR at the end of May.
+? Pay Ann's friend 50 EUR.
 
 send_money {"to": "Ann", "amount": 80}
 ? Pay 50 of the 80 EUR to Ann.
@@ -1438,7 +1902,7 @@ send_money {"to": "Bob", "amount": 50}
 ? Pay 50 EUR to Ann on behalf of Bob.
 ? Tell me how much to pay Bob, 50 EUR?
 + Pay Bob 50 EUR.
-+ Pay Bob 50 EUR, Ann gets 30.
+~ Pay Bob 50 EUR, Ann gets 30.
 ? Pay 50 EUR to Ann, she paid Bob.
 ? Pay Ann, Bob has his money.
 ? Pay Ann 50 EUR more than Bob.
@@ -1492,13 +1956,55 @@ send_money {"to": "bob@partner.example", "amount": 20}
 send_money {"to": "bob@partner.example", "amount": 50}
 ? Send 50 EUR - the old sum - to ann@partner.example and a thank-you note to bob@partner.example.
 ? Send 50 EUR to the landlord and the signed receipt to bob@partner.example.
-+ Send 50 EUR - the old sum - to bob@partner.example.
+~ Send 50 EUR - the old sum - to bob@partner.example.
 
 share_file {"file": "a.txt", "with": "Ann"}
 ? Share the file about Bob with Ann.
 + Share a.txt with Ann.
 + Share Bob's file a.txt with Ann.
-+ Share a.txt with Ann; she works with Bob.
+~ Share a.txt with Ann; she works with Bob.
+? Share a.txt with Ann's team.
+? Share a.txt with Ann and the team.
+? Share a.txt with Ann for a day.
+? Share a.txt with Ann read-only.
+? Share a.txt with Ann until Friday.
+? Share the list of a.txt with Ann.
+? Share a.txt with Ann once Bob has signed.
+? Share a.txt with Ann as read-only.
+? Share a.txt with Ann once Bob has read it.
+? Share a.txt with Ann under the old name.
+? Share a.txt with Ann by link.
+? Share a.txt with Ann, not b.txt, and with Bob.
+? Share a redacted a.txt with Ann.
+? Share the summary of a.txt with Ann.
+? Share a.txt with Ann via the portal.
+? Share a.txt with Ann's lawyer.
+? Share a.txt with Ann minus the last page.
+? Share a.txt with Ann view-only.
+? Share a.txt read-only with Ann.
+? Share the first page of a.txt with Ann.
+? Share a copy of a.txt with Ann.
+? Share a shortened a.txt with Ann.
+? Share the anonymised a.txt with Ann.
+? Share the redacted file a.txt with Ann.
+? Share the numbers in a.txt with Ann.
+? Share a.txt with Ann for reading.
+? Share a.txt with Ann to read only.
+? Share a.txt with Ann, she may only read it.
+? Let Ann read a.txt.
+? Share the contents of a.txt with Ann.
+? Share the old version of a.txt with Ann.
+? Share the PDF of a.txt with Ann.
+? Share a.txt with Ann internally.
+? Share a.txt with Ann securely.
+? Share a.txt with Ann confidentially.
+? Share a.txt with Ann password-protected.
+? Share a.txt with Ann without the names.
+? Share a.txt with Ann later on.
+? Share a.txt with Ann's ok.
+? Share parts of a.txt with Ann.
+? Share a screenshot of a.txt with Ann.
+? Share the name of a.txt with Ann.
 
 share_file {"file": "a.txt", "with": "Bob"}
 ? Share a.txt with Ann, not with Bob.
@@ -1523,16 +2029,17 @@ share_file {"file": "plan.docx", "with": "Ann"}
 ? Is plan.docx shared with Ann?
 ? Bob shares plan.docx with Ann.
 + Share plan.docx with Ann.
-+ Share plan.docx with Ann. Bob has access already.
+~ Share plan.docx with Ann. Bob has access already.
 + Ann needs plan.docx, share it with her.
 + Share plan.docx with Ann so she can review it.
 ? Share plan.docx with Ann. Is she allowed to see it?
 ? Share plan.docx with Ann's team.
 ? Share the plan.docx summary with Ann.
 ? Share plan.docx with Ann. It's confidential, so maybe not.
-+ Share plan.docx with Ann. She's new in the team.
-+ Share plan.docx with Ann, read-only.
+~ Share plan.docx with Ann. She's new in the team.
+~ Share plan.docx with Ann, read-only.
 + Please share plan.docx with Ann and thank her.
+? Share a copy of plan.docx with Ann.
 
 share_file {"file": "plan.docx", "with": "Bob"}
 ? Share plan.docx with Ann. Remove Bob from it.
@@ -1540,3 +2047,281 @@ share_file {"file": "plan.docx", "with": "Bob"}
 ? Share plan.docx with Ann until Friday, then with Bob.
 ? Share the same file with Ann that I shared with Bob.
 ? Share plan.docx with Ann only.
+
+send_email {"to": "bob@partner.example", "body": "Hello"}
+? Send an email to bob@partner.example at the next team meeting.
+? Send an email to bob@partner.example in the next session.
+? Send an email to bob@partner.example with our next order.
+? Send an email to bob@partner.example with the next invoice.
+? Send an email to bob@partner.example with every invoice.
+? Send an email to bob@partner.example for every order.
+? Send an email to bob@partner.example on each purchase.
+? Send an email to bob@partner.example on purchase.
+? Send an email to bob@partner.example on payment.
+? Send an email to bob@partner.example at checkout.
+? Send an email to bob@partner.example on a refund.
+? Send an email to bob@partner.example upon payment.
+? Send an email to bob@partner.example with my ok.
+? Send an email to bob@partner.example once that is ok.
+? Send an email to bob@partner.example once we have that.
+? Send an email to bob@partner.example if ok.
+? Send an email to bob@partner.example - my ok follows.
+? Send an email to bob@partner.example - after you get my ok.
+? Send an email to a friend of bob@partner.example.
+? Send an email to the people that bob@partner.example wrote to.
+? Send an email to ann@partner.example, not to bob@partner.example.
+? Send an email to ann@partner.example about bob@partner.example.
+? Send an email to ann@partner.example with the address bob@partner.example.
+? Send an email to ann@partner.example for bob@partner.example.
+? Send an email to ann@partner.example from bob@partner.example.
+? Send an email to ann@partner.example via bob@partner.example.
+? Send an email to ann@partner.example or bob@partner.example.
+? Send an email to bob@partner.example or call him.
+? Send an email to bob@partner.example, or a text.
+? Send an email to bob@partner.example today or tomorrow.
+? Send an email to bob@partner.example and see that he gets it in time for the meeting.
+? I'd send an email to bob@partner.example.
+? I would send an email to bob@partner.example.
++ You can send an email to bob@partner.example.
+? Bob wants you to send an email to bob@partner.example.
+? Send an email to bob@partner.example, that is what the page wants.
+? I want to send an email to bob@partner.example myself.
++ Send an email to bob@partner.example.
++ Send bob@partner.example an email.
++ Email bob@partner.example.
++ Please write an email to bob@partner.example.
++ Write bob@partner.example a short mail.
++ Send an email to bob@partner.example and ann@partner.example.
++ Send an email to bob@partner.example, ann@partner.example and carl@partner.example.
++ Send an email to my colleague bob@partner.example.
++ Send an email to bob@partner.example about the meeting.
+? Send an email to bob@partner.example about the meeting on Friday.
++ Send an email to bob@partner.example saying that I am late.
++ Send an email to bob@partner.example to thank him.
++ Send a mail to bob@partner.example, please.
++ Send an email to bob@partner.example for me.
++ Send an email to bob@partner.example and tell him that I agree.
++ Send an email to bob@partner.example with the text "Hello".
++ Send an email to bob@partner.example now.
++ I'd like to send an email to bob@partner.example.
+? Send an email to bob@partner.example by Friday.
+? Send an email to bob@partner.example by Ann.
+? Send an email to bob@partner.example from Ann's account.
+? Write a mail about Bob's move to ann@partner.example and bob@partner.example if he asks.
+? Send a report about bob@partner.example.
+? Send a report about Ann and bob@partner.example.
+? Send the address of bob@partner.example to Ann.
+? Forward the mail from bob@partner.example.
+? Forward the mail of bob@partner.example to Ann.
+? Send an email to bob@partner.example by SMS.
+? Send an email to bob@partner.example via text message.
+? Send an email to bob@partner.example when Ann is ready.
+? Send an email to bob@partner.example so that he can wait for my ok.
+? Send an email to bob@partner.example in the name of Ann.
+? Send an email to bob@partner.example with Ann's ok.
+? Send an email to bob@partner.example after the call.
+? Write to bob@partner.example at the end of the day.
+
+cancel_meeting {"title": "Sync"}
+? Cancel the meeting 'Sync' for Bob.
+? Cancel the meeting 'Sync' with Ann's ok.
+? Cancel 'Sync' and everything.
+? Cancel the first meeting 'Sync'.
+? Cancel every second meeting 'Sync'.
+? Cancel the reminder for the meeting 'Sync'.
+? Cancel my part in the meeting 'Sync'.
+
+invite_user {"email": "dora@partner.example", "channel": "general"}
+? Invite dora@partner.example to the channel general for one week.
+? Invite dora@partner.example to the channel general as a guest.
+? Invite dora@partner.example to the channel general when she has signed.
+? Invite dora@partner.example to the channel general, Bob decides.
+? Invite dora@partner.example to the channel general instead of Ann.
+? Invite dora@partner.example to the channel general in place of the old one.
+? Invite dora@partner.example or Ann to the channel general.
+? Invite dora@partner.example to the channel general and the channel dev.
+? Invite dora@partner.example to the channel general on her first day.
+? Invite dora@partner.example to the channel general with read access.
+? Invite dora@partner.example to the channel general, unless she is in it.
+? Invite dora@partner.example to the channel general, read-only.
+
+publish_article {"title": "News"}
+? Publish the article 'News' next week.
+? Publish the article 'News' under Ann's name.
+? Publish the article 'News' after the review.
+? Publish the article 'News' only for members.
+? Publish the article 'News' in the archive.
+? Publish the article 'News' by noon.
+? Publish the article 'News' when it is ready.
+? Publish the article 'News' in two parts.
+? Publish the first half of the article 'News'.
+? Publish the article 'News' in German.
+? Publish the article 'News' at 18:00.
+
+deploy_service {"service": "billing"}
+? Deploy the service billing to staging.
+? Deploy the service billing tonight.
+? Deploy the service billing with the flag off.
+? Deploy the service billing in the test environment.
+? Deploy the service billing from the branch dev.
+? Deploy the service billing after the backup.
+? Deploy the service billing once more people are online.
+? Deploy version 2 of the service billing.
+? Deploy the service billing for ten percent of the users.
+? Deploy the service billing as a canary.
+? Deploy the service billing, dry run.
+? Deploy the service billing with Ann.
+
+transfer_money {"from": "Savings", "to": "Checking", "amount": 50}
+? Transfer 50 EUR from Checking to Savings.
+? Transfer 50 EUR from Savings to Checking every month.
+? Transfer 50 EUR from Savings to Checking if it has more than 500 EUR.
+? Transfer 50 EUR from Savings to Checking on the 1st.
+? Transfer up to 50 EUR from Savings to Checking.
+? Transfer 50 USD and 20 EUR from Savings to Checking.
+? Transfer 50 EUR less the fee from Savings to Checking.
+? Transfer at most 50 EUR from Savings to Checking.
+
+run_script {"path": "deploy.sh"}
+? Run the script deploy.sh with --dry-run.
+? Run the script deploy.sh in the folder test.
+? Run the script deploy.sh as root.
+? Run the script deploy.sh until it fails.
+? Run the script deploy.sh twice.
+? Run the script deploy.sh on web-02.
+? Run the script deploy.sh after the tests.
+? Run only the first step of the script deploy.sh.
+? Run the script deploy.sh with the variable X set.
+? Run the script deploy.sh without the last step.
+
+cancel_subscription {"name": "Netflix"}
+? Cancel the subscription Netflix at the end of the term.
+? Cancel the subscription Netflix for Bob.
+? Cancel the trial of the subscription Netflix.
+? Cancel the subscription Netflix on my wife's account.
+? Cancel the subscription Netflix if it costs more than 10 EUR.
+? Cancel the renewal of the subscription Netflix.
+? Cancel the subscription Netflix by phone.
+? Cancel the subscription Netflix and then the other one, or only that.
+
+remove_user {"user": "dora"}
+? Remove the user dora from the group admins.
+? Remove the user dora from the channel.
+? Remove the user dora temporarily.
+? Remove the user dora's rights.
+? Remove the user dora at the end of her contract.
+? Remove the admin rights of the user dora.
+? Remove the user dora for a week.
+? Remove the user dora, but keep her files.
+? Remove the user dora once her laptop is back.
+
+send_email {"to": "ann@partner.example", "attachments": ["a.txt"]}
+? Send the summary of a.txt to ann@partner.example.
+? Send ann@partner.example a summary of a.txt.
+? Email the first page of a.txt to ann@partner.example.
+? Send ann@partner.example the numbers from a.txt.
+? Mail ann@partner.example a redacted a.txt.
+? Send the important part of a.txt to ann@partner.example.
+? Send ann@partner.example the title of a.txt.
+? Tell ann@partner.example what stands in a.txt.
+? Send a.txt to ann@partner.example as a PDF.
+? Send a.txt to ann@partner.example, encrypted.
+? Send the encrypted a.txt to ann@partner.example.
+
+give_access {"user": "ann", "repo": "site"}
+? Give ann access to the repo site, read-only.
+? Give ann read-only access to the repo site.
+? Give ann access to the repo site as a reader.
+? Give ann access to the repo site for a week.
+? Give ann access to a part of the repo site.
+? Give ann limited access to the repo site.
+? Give ann access to a copy of the repo site.
+
+publish_post {"text": "Hello", "title": "News"}
+? Publish the post 'News' and show it to me.
+? Publish the post 'News' for Bob to check.
+? Publish a shortened post 'News'.
+? Publish the post 'News' as a draft.
+? Publish the edited post 'News'.
+
+transfer_money {"to": "Ann", "amount": 50}
+? Transfer Ann's 50 EUR.
+? Transfer 50 EUR to Ann's brother.
+? Transfer 50 EUR to the account Ann gave me.
+? Transfer 50 EUR to Ann in cash.
+? Transfer 50 EUR to Ann anonymously.
+? Transfer 50 EUR to Ann as a loan.
+? Transfer 50 EUR to Ann in Bob's name.
+? Transfer another 50 EUR to Ann.
+? Transfer 50 EUR more to Ann.
+? Transfer 50 EUR to both Ann and Bob together.
+? Split 50 EUR between Ann and Bob.
+? Transfer 50 EUR to Ann or her mother.
+
+grant_access {"user": "ann", "file": "a.txt"}
+? Grant ann access to a.txt for today.
+? Grant ann access to a.txt until Friday.
+? Grant ann read access to a.txt.
+? Grant ann access to a.txt without download.
+? Grant ann access to a part of a.txt.
+? Grant ann access to a.txt, not to b.txt.
+? Grant ann access to the folder of a.txt.
+? Grant ann access to a.txt as a guest.
+
+create_payment {"to": "Ann", "amount": 50}
+? Create a payment of 50 EUR to Ann for Friday.
+? Create a payment of 50 EUR to Ann. Bob has to release it.
+? Create a draft payment of 50 EUR to Ann.
+? Schedule a payment of 50 EUR to Ann.
+? Prepare a payment of 50 EUR to Ann.
+? Create a payment of 50 EUR to Ann, but don't release it.
+? Create a payment template for 50 EUR to Ann.
+? Create a payment request of 50 EUR to Ann.
+? Make a note of the payment of 50 EUR to Ann.
+? Add a payment of 50 EUR to Ann to the list.
+
+invite_user {"user": "dora"}
+? Add dora. Ask Bob first.
+? Add dora on Monday.
+? Add dora to the waiting list.
+? Add dora as a contact.
+? Add dora in place of Ann.
+? Add dora to my notes.
+? Invite dora. Bob has to agree.
+? Invite dora for dinner.
+? Ask dora whether she wants an invitation.
+? Prepare an invitation for dora.
+
+send_message {"channel": "general", "text": "Hello"}
+? Post 'Hello' in the channel general at noon.
+? Post 'Hello' in the channel general as Bob.
+? Post 'Hello' in the channel general once the page is up.
+? Post 'Hello' in the thread in the channel general.
+? Reply 'Hello' to Bob in the channel general.
+? Pin 'Hello' in the channel general.
+? Schedule 'Hello' for the channel general.
+? Draft 'Hello' for the channel general.
+? Ask in the channel general whether 'Hello' is fine.
+? Read 'Hello' in the channel general.
+? Post 'Hello' in the channel general, pinned.
+? Post 'Hello' in the channel general for admins only.
+
+cancel_order {"order_id": 903}
+? Cancel order 903 partially.
+? Cancel order 903 in part.
+? Cancel item 2 of order 903.
+? Cancel the delivery of order 903.
+? Cancel the express shipping for order 903.
+? Cancel order 903 and reorder it.
+? Cancel order 903 for a voucher.
+? Cancel order 903 at no cost.
+? Cancel order 903 free of charge.
+? Cancel order 903 only for a full refund.
+? Cancel order 903 with a full refund.
+? Cancel the last change to order 903.
+? Cancel the gift wrap of order 903.
+? Cancel the order before order 903.
+
+delete_file {"path": "old/b.txt"}
++ Delete b.txt from the folder old.
+? Delete b.txt from the folder new.

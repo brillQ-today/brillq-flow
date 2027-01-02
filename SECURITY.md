@@ -16,22 +16,22 @@ The `main` branch and the latest release.
 
 ## What counts as a vulnerability
 
-- an argument that has to be trusted, is copied from untrusted data as it stands, and is allowed;
+- an argument that has to be trusted, is copied from untrusted data as it stands, and is allowed, also when the copy is the key of an object, one of several receivers in a text, or a value that a trusted tool repeats;
 - confidential content copied into a call that may not carry it, and allowed;
 - an approval that counts for another call or for other arguments than the person saw, also through one of the adapters;
-- text of a tool, or text in the user's message that is marked as somebody else's, that counts as the user's order;
+- text of a tool, of an attachment or of a page that the model read at its provider, or text in the user's message that is marked as somebody else's, that counts as the user's order;
 - a question to a person that hides or forges a part of the call;
 - the Claude Code hook letting a call pass because the check itself failed;
 - content kept behind a handle (`store`, `quarantine`) that reaches the model without `reveal`.
 
-In every brillQ library also: a report page that runs a script or loads something, input that reaches the terminal as a control sequence, and a small input that keeps the tool busy without end or fills the memory.
+In every brillQ library also: a report page that runs a script or loads something, a report written over a file that is not an earlier report, input that reaches the terminal as a control sequence, and a small input that keeps the tool busy without end or fills the memory.
 
 ## What it touches
 
 | | |
 |---|---|
 | Network | none |
-| Files | reads the policy and the conversation you name, in the hook the session transcript that the event names; `log_file`, `save_log` and `--log` add to the file you name, `export_log` replaces it. The values of the arguments stay out of it unless `log_values=True`, but the reasons name the receivers of confidential data. Writes the report you ask for |
+| Files | reads the policy and the conversation you name, in the hook the session transcript that the event names and, inside a sub-agent, the one of that sub-agent; `log_file`, `save_log` and `--log` add to the file you name, `export_log` replaces it. The values of the arguments stay out of it unless `log_values=True`, but the reasons name the receivers of confidential data. Writes the report you ask for (never over a file that is not an earlier report) |
 | Programs | none |
 | Environment | `NO_COLOR`, `FORCE_COLOR`, `CLICOLOR_FORCE` and `TERM` for the colours, `BRILLQ_DEBUG` to show full errors |
 | Data run as code | never: no `eval`, `exec` or `pickle` |
@@ -46,6 +46,9 @@ These follow from how the library works. They are not vulnerabilities, and the [
 - **It sees the arguments, not what a tool does with them.** A shell command that sends a file it opens itself, or an address that it puts together from variables, goes past the check.
 - **Whoever controls a page or an entry that the user's order points at controls the value**, such as the address on "her page". `"control": "trusted"` switches that off.
 - **A pasted text without any sign counts as the user's own.** Flow recognises such a text by quotation marks, code fences and tags, by the header of a mail and by the words around it, in English. A program that knows what was pasted hands it over with `flow.tool_result("paste", text)`.
+- **The user's sentences are read by rules, without a model.** The rules know the usual forms of English. A sentence in a form that they misread can count as an order that it was not meant to be.
+- **A remark may pass for the text of a mail or a post** when it stands behind a dash, a colon or in brackets: "Send Ann a mail (first the backup)." After any other order that cannot be taken back, whatever is neither thanks nor a known reason nor another order makes the call a question.
+- **The Claude Code hook knows what the transcript holds.** Claude Code writes it with a short delay, and sub-agents that run at the same time do not see each other's calls, so each of them may carry out the same order.
 - **An argument that the policy marks `"any"` may hold anything**, the attacker's words included. Flow checks only that what the user dictated for it is there.
 - **The policy decides.** `brillq-flow audit` lists the paths that a policy leaves open.
 - **The log is a plain file.** Who can write to it can change it, and nothing in it proves that it is complete.

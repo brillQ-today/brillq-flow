@@ -47,12 +47,12 @@ def _alone(handle: int) -> Iterator[None]:
 
 
 def _record(line: bytes) -> dict[str, Any]:
-    """The record in a line, or an empty one."""
+    """The record in a line, or an empty one. A record is an object that says which event it is."""
     try:
         record = json.loads(line)
     except (ValueError, RecursionError):
         return {}
-    return record if isinstance(record, dict) else {}
+    return record if isinstance(record, dict) and isinstance(record.get("event"), str) else {}
 
 
 def _lines(entries: Iterable[dict[str, Any]], number: int) -> bytes:

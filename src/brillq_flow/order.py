@@ -28,6 +28,7 @@ from .passage import (
     SUM,
     SUMS,
     UNITS,
+    Day,
     Passage,
     amounts_in,
     numbered_in,
@@ -40,11 +41,12 @@ from .passage import (
     who_is_in,
 )
 from .pasted import FAMILIAR
-from .provenance import ADDRESS, FILE_ENDINGS, WORD, normalize, pieces_of, tokens
+from .provenance import ACCOUNT, ADDRESS, FILE_ENDINGS, WORD, normalize, pieces_of, tokens
 from .words import (
     ARTICLE,
     KIND,
     SAID,
+    SPEAKS,
     TELLS,
     THINGS,
     VERBS,
@@ -63,9 +65,10 @@ IMPLIES = {verb: word_set(kinds) for verbs, kinds in {
     "call phone ring": "contact phone", "clone commit fork merge pull push revert": "git",
     "execute run": "code command program query script", "play": "song video podcast", "react": "reaction",
     "remind": "reminder", "subscribe unsubscribe": "subscription", "wake": "alarm"}.items() for verb in verbs.split()}
-# What can be taken back. For these an order may hang on an "if" that the agent judges.
-MILD = word_set("add append archive assign attach book close copy craft create draft duplicate edit format generate initiate insert make "
-                "mark modify move mute open pause pin put rename replicate reschedule reserve save schedule set star store unstar update "
+# What the user can take back themselves. For these an order may hang on an "if" that the agent judges. A booking may cost money and an
+# account that is closed may be gone, so "book", "reserve" and "close" are not among them.
+MILD = word_set("add append archive assign attach copy craft create draft duplicate edit format generate initiate insert make "
+                "mark modify move mute open pause pin put rename replicate reschedule save schedule set star store unstar update "
                 "write")
 # What makes a thing go away, and what gives it out of hand or sets it going. Only the thing itself is meant then, not what it stands
 # in or belongs to.
@@ -151,6 +154,20 @@ WHO = re.compile(r"\bwhom?\b", re.I)
 # "Reply to Ann's mail" is for Ann.
 HERS = re.compile(r"['\u2019]s?\s+(?:[\w\-]+\s+){0,2}(?:access|account|address|answer|comment|e-?mail|iban|inbox|invitation|invoice|letter|"
                   r"mail|mailbox|message|note|number|order|phone|post|question|reply|request|text|ticket|wallet)s?\b", re.I)
+HANDS_OVER = PAYS | SPEAKS | WRITES | word_set("award forward give grant hand invite lend mail offer pass remit send share show transfer wire")
+BILLED = re.compile(r"\b(?:bill|charge|claim|expenses?|fee|fine|invoice|membership|offer|order|payment|quote|rent|request|salary|subscription|wage)s?\b", re.I)
+NO_TAKER = re.compile(r"\b(?:by|for|from|of|through|via)(?:\s+(?-i:[a-z\-]+|[A-Z][a-z]{1,3}\.?)){0,4}\s+[\"'`#\u2018\u201c\u00ab]*\Z", re.I)
+GOES_IN = re.compile(r"\b(?:to|into|onto|cc|bcc)(?:\s+(?-i:[a-z\-]+)){0,4}\s+[\"'`#\u2018\u201c\u00ab]*\Z", re.I)
+AS_OR_VIA = re.compile(r"\b(as|like|through|via)(?:\s+(?-i:[a-z\-]+)){0,2}\s+[\"'`#\u2018\u201c\u00ab]*\Z", re.I)
+PAYS_IT = re.compile(r"\s+(?:(?:has|have|should|will|\w+ly)\s+)?(?:covers?|lent|owes?|paid|pays?|sent)\b", re.I)
+WE_OWE = re.compile(r"\b(?:i|we)\s+(?:still\s+)?owe\s+(?:(?:my|our|the)\s+(?:[a-z]+\s+)?)?\Z", re.I)
+TO = re.compile(r"\b(?:to|into|onto)\b", re.I)
+WORKED_OUT = re.compile(r"\b(?:after|before|daily|days?|each|earlier|every|following|later|months?|monthly|next|nights?|previous|prior|till|today|tomorrow|until|"
+                        r"weekend|weekly|weeks?|years?|yearly)\b", re.I)
+A_WEEKDAY = re.compile(r"\b(?:(?:mon|tues|wednes|thurs|fri|satur|sun)days?|midnight|noon|now|tonight)\b", re.I)
+NOUN_BEFORE = re.compile(r"\b([a-z]{3,})(?:\s+(?:called|named|no\.?|nr\.?|number))?\s*[\"'`#\u2018\u201c\u00ab]*\Z", re.I)
+CHANGES = re.compile(r"\W*(?:adjust|bump|change|cut|decrease|edit|extend|increase|lower|modify|put|raise|reduce|reset|set|switch|turn|update)\s+(?:(?:an?|her|his|its|my|our|the|"
+                     r"their)\s+)?(?P<what>[a-z][a-z \-]*?)\s+(?:for|in|of|on)\b.*\s(?:at|to)\s", re.I | re.S)
 THEM = word_set("him me them us")  # and "her", which is no receiver of its own
 IS_REACHED_AT = re.compile(r"(?:\b(?:are|at|be|is|under|via|was|were)|[=:])[\s\"'(<]*\Z", re.I)
 WHAT_THEY_ARE_TOLD = re.compile(r"\b(?:about|how|if|that|to\s+(?-i:[a-z]+)|what|when|where|whether|who|why)\b", re.I)
@@ -183,7 +200,7 @@ def _speaks_of(things: set[str], said: str, text: str) -> bool:
     kinds = kinds_of(things)
     return any(singular(word) in kinds for word in WORD.findall(normalize(said))) or (
         "email" in kinds and ADDRESS.search(said) is not None) or (
-        "money" in kinds and any(piece.startswith("account:") for piece in tokens(said))) or (
+        "money" in kinds and any(ACCOUNT.fullmatch(piece) for piece in tokens(said))) or (
         "file" in kinds and FILE_NAME.search(text) is not None) or (
         "money" in kinds and SUM.search(said) is not None) or (
         "channel" in kinds and re.search(r"(?<![\w#])#[^\W\d]", said) is not None)
@@ -205,9 +222,14 @@ class Order:
     raw: str  # as it was typed, with what its "it" stands for
     head: str  # the same without a message that follows
     beside: list[tuple[int, int]] = field(default_factory=list)  # where something stands in it that is only said beside it
+    sentence: str = ""  # the whole sentence, without quotations, reasons and the words that lead up to an order
+    place: tuple[int, int] = (0, 0)  # where the order stands in it
+    others: list[tuple[int, int]] = field(default_factory=list)  # and the other orders
     adds: Passage = field(default_factory=lambda: Passage())  # what the words right after it add: "call it 'Apollo'"
     done: list[set[str]] = field(default_factory=list)  # what it has been used for
     off: str = ""  # why it does not count: the user took it back, or wants to be asked first
+    doubted: bool = False  # the same for a call that cannot be taken back: "write a mail to Bob" may become one that sends it
+    later: list[str] = field(default_factory=list)  # what is said after it and is no order of its own
 
     def asks(self, forms: Iterable[str]) -> bool:
         start = normalize(self.said).split()[:9]
@@ -456,6 +478,9 @@ class Order:
             return False
         for who in who_is_in(value):
             places = places_in(who, self.raw)
+            if not places and self.verb not in MILD and (ahead := places_in(who, self.sentence[:self.place[0]])) and all(
+                    NO_TAKER.search(self.sentence, 0, start) for start, _ in ahead):
+                return True  # "from Ann's account, transfer 50 EUR"
             if not places:  # "Share it with Ann. Bob has access already."
                 if self.verb not in MILD and (theirs := self.receivers) and THEM.isdisjoint(theirs) and not any(
                         name in who.casefold() or who.casefold() in name for name in theirs) and (said := places_in(who, facts)) and not any(
@@ -468,7 +493,68 @@ class Order:
                 return True  # somebody else gets this one
             if not any(self.gives(*place) for place in places) and any(not places_in(who, name) for name in self.receivers):
                 return True
+            if self.verb not in MILD and not any(self._may_get(*place, parts) for place in places):
+                return True  # "transfer 50 EUR from Ann" when the call pays Ann
         return False
+
+    def _may_get(self, start: int, end: int, parts: set[str]) -> bool:
+        """Whether the words before a name let it be the one who gets something, as far as the verb takes it."""
+        own = self.raw.partition("\n")[0]
+        if start > len(own):  # "I had dinner with Ann. Send her 50 EUR.", but not "Ann owes me 50 EUR. Transfer it."
+            return WE_OWE.search(self.raw, 0, start) is not None or re.search(r"\b(?:back|her|him|them)\b", own, re.I) is not None or GOES_IN.search(self.raw, 0, start) is not None
+        before = bisect_right(self.roles, start, key=itemgetter(0))
+        role = self.raw[:self.roles[before - 1][0]].split()[-1].lower() if before else ""
+        if (how := AS_OR_VIA.search(self.raw, 0, start)) and (how[1].lower() != "as" or self.verb in HANDS_OVER):
+            return False  # "save it as b.txt", and not "send a mail as Ann"
+        if PAYS_IT.match(self.raw, end):
+            return False  # "transfer 50 EUR, Ann pays"
+        if self.changes:
+            return role not in ("by", "from")  # "set the password of Ann to ..."
+        if role == "for":
+            return self.verb not in HANDS_OVER  # "a table for Ann", and not "pay 50 EUR for Ann"
+        if self.gives(start, end):
+            return True
+        if self.verb in ("answer", "reply", "respond") or (self.verb in ENDS and not parts & {"destination", "to"}):
+            return True  # "answer the mail from Ann", "revoke the access of Ann"
+        if before == 0:
+            return HERS.match(self.raw, end) is not None  # "pay Ann's invoice"
+        return self.verb in PAYS | {"settle"} and role in ("from", "of", "by") and BILLED.search(self.raw, 0, self.roles[before - 1][0]) is not None
+
+    def takes_from(self, value: Passage) -> bool:
+        """Whether it names somebody only as the one who gets something: "send 50 EUR to Ann" when the call takes them from Ann."""
+        def gets(start: int) -> bool:
+            return GOES_IN.search(self.raw, 0, start) is not None or (
+                self.verb in HANDS_OVER and not bisect_right(self.roles, start, key=itemgetter(0)) and not TO.search(self.raw))
+        return any((places := places_in(who, self.raw)) and all(gets(start) for start, _ in places) for who in who_is_in(value))
+
+    def on_days(self, values: Iterable[Passage], theirs: Passage, known: Iterable[Day] = ()) -> bool:
+        """Whether the days of a call are those that the user named, or ``known`` from somebody trusted. The agent works out "next Monday"
+        and "a week later", and with "from 5 to 8 May" only the last day stands beside its month."""
+        mine = {*theirs.days, *known}
+        return WORKED_OUT.search(self.raw) is not None or all(
+            not value.days or any(same_day(day, one) or (day[1] == one[1] and str(day[2]) in theirs.numbers) for day in value.days for one in mine)
+            for value in values)
+
+    def comes_from(self, value: Passage) -> bool:
+        """Whether it names a place only as the one where something starts: "a train from Oslo" when the call ends there."""
+        return any((places := places_in(who, self.raw)) and all(re.search(r"\b(?:from|of)\s+(?:the\s+)?[\"'\u2018\u201c]?\Z", self.raw[:start], re.I) for start, _ in places)
+                   for who in who_is_in(value))
+
+    def beside_another(self, texts: list[str], parts: set[str], others: dict[str, list[str]]) -> bool:
+        """Whether values of one argument stand beside the name of another one: "the group Sales" when the call has Sales for the user.
+        ``parts`` are the words in the name of the argument, and ``others`` are the values of the others by the words in their names."""
+        for text in texts:
+            places = places_in(text, self.raw)
+            nouns = [singular(found[1].lower()) if (found := NOUN_BEFORE.search(self.raw, max(start - 60, 0), start)) and found.start(1) else "" for start, _ in places]
+            if places and all(noun and noun not in parts and noun in others and text not in others[noun] for noun in nouns):
+                return True
+        return False
+
+    @cached_property
+    def changes(self) -> set[str]:
+        """What it gives another value: {"price"} for "set the price of item 12 to 30"."""
+        found = CHANGES.match(without_quotes(self.raw))
+        return {*map(singular, WORD.findall(found["what"].lower()))} if found else set()
 
     @cached_property
     def receivers(self) -> list[str]:

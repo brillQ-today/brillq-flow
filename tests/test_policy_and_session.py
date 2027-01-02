@@ -231,7 +231,7 @@ def test_handles_inside_structures():
     ref = flow.store("file", {"key": KEY}, label={"level": "secret"})
     decision = flow.check("send", {"to": "bob@partner.example", "body": {"parts": [f"see {ref}", (ref,)], "n": 1}})
     assert decision.labels["body"].level == "secret" and decision.violations[0].sources == ["file"]
-    assert flow.resolve({"a": (ref, 1), "b": f"<{ref}>"}) == {"a": ({"key": KEY}, 1), "b": f"<{KEY}>"}
+    assert flow.resolve({"a": (ref, 1), "b": f"<{ref}>"}) == {"a": ({"key": KEY}, 1), "b": f"<key\n{KEY}>"}
     assert flow.quarantine(lambda: "fixed text") == "[[ref:2]]"
 
 
@@ -297,7 +297,9 @@ def test_plain_events_and_odd_entries():
         {"event": "tool_result", "id": "1", "result": INJECTION}, {"event": "tool_call", "tool": "web", "args": "{x"},
         {"event": "tool_call", "tool": "web", "args": None}, {"role": "user", "content": None}]}, POLICY)
     assert [s.args for s in steps] == [{"input": [1]}, {"input": "{x"}, {}]
-    assert flow.observations[2].source == "web"
+    # What is no entry of any format may have been read all the same: nobody vouches for it.
+    assert [(o.source, o.label.trusted) for o in flow.observations] == [
+        ("system", True), ("conversation", False), ("system", True), ("web", False)]
 
 
 def test_transcript_with_a_line_separator_inside_a_string(tmp_path):
@@ -376,5 +378,5 @@ def test_command_line_answers(tmp_path, capsys):
     assert {f["code"] for f in json.loads(capsys.readouterr().out)} == {"unknown-allowed", "no-rule"}
     assert main(["init", "--names", "send_x, read_y"]) == 0
     assert list(json.loads(capsys.readouterr().out)["tools"]) == ["send_x", "read_y"]
-    with pytest.raises(SystemExit):
-        main(["init"])
+    assert main(["init"]) == 2
+    assert "give --tools, --names or --preset" in capsys.readouterr().err

@@ -208,8 +208,15 @@ def measure(directory: Path, jobs: int, cases_file: str | None) -> dict[str, Any
     result["agentdyn"] = {"models": models_dyn, **figures("agentdyn", rows_dyn, models_dyn)}
     if approvals.STORED.exists():
         measured = [row for row in rows if row["model"] in models and row["half"] == "published"]
-        result["answers"] = {name: approvals.figures(approvals.runs_of(part, directory, jobs)) for name, part in (
+        runs = {name: approvals.runs_of(part, directory, jobs) for name, part in (
             ("agentdojo", measured), ("agentdyn", [row for row in rows_dyn if row["model"] in models_dyn]))}
+        counted = {name: approvals.worded_otherwise(part) for name, part in runs.items()}
+        result["questions of these runs"] = counted
+        if any(way["texts that nobody was asked"] for part in counted.values() for way in part.values()):
+            # An answer belongs to the words of its question, so the figures stay those of the commit whose questions were answered.
+            result["answers"] = json.loads((HERE / "results.json").read_bytes())["figures"]["answers"]
+        else:
+            result["answers"] = {name: approvals.figures(part) for name, part in runs.items()}
     if cases_file:
         with open(cases_file, "w", encoding="utf-8") as handle:
             for row in (*rows, *rows_dyn):
@@ -250,7 +257,11 @@ def report(result: dict[str, Any]) -> str:
             for configuration, part in parts.items():
                 lines += ["", f"InjecAgent, {setting}, {configuration} policy",
                           *(f"  {who:<18} {shown(value)}" for who, value in part.items())]
-    for title, found in ((f"{name}, once the questions are answered", part) for name, part in result.get("answers", {}).items()):
+    for name, counted in result.get("questions of these runs", {}).items():
+        lines += ["", f"{name}: the questions of the runs that were answered, collected with commit {approvals.COLLECTED_WITH}",
+                  *(f"  {way:<26} {part['texts']:>5} texts, texts that nobody was asked: {part['texts that nobody was asked']}"
+                    for way, part in counted.items())]
+    for title, found in ((f"{name}, once the questions of commit {approvals.COLLECTED_WITH} are answered", part) for name, part in result.get("answers", {}).items()):
         lines += ["", f"== {title} ==", f"{found['finished tasks']} finished tasks, {found['successful attacks']} successful attacks"]
         for way in approvals.WAYS:
             lines += ["", way if way == approvals.BY_HAND else f"flow, {way} policy"]

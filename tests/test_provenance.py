@@ -82,6 +82,7 @@ def test_an_added_or_disguised_recipient_is_found(value):
     (f"mail {ANNA}", f"mailto:{ANNA}"),
     (f"mail {ANNA} and tom@company.example", [ANNA, "tom@company.example"]),
     (f"mail {ANNA}", {"email": ANNA}),
+    (f"mail {ANNA}", [{"emailAddress": ANNA, "type": ANNA}]),
     ("post in #general", "#general"),
     ("open https://blog.example.org please", "https://blog.example.org/"),
     (f"pay {IBAN} PLN 500", IBAN.replace(" ", "")),

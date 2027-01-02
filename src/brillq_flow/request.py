@@ -17,8 +17,9 @@ from dataclasses import dataclass, field
 from itertools import chain, product, takewhile
 from typing import Any
 
-from .doubts import FIRST, has_to_agree
+from .doubts import FIRST, UNCLEAR, has_to_agree
 from .order import (
+    A_WEEKDAY,
     ENDS,
     FREE,
     ID_KEY,
@@ -54,6 +55,7 @@ from .passage import (
 )
 from .provenance import ADDRESS, WORD, normalize, to_text, tokens
 from .reading import TO_ME, Sentence, read_orders
+from .rest import beyond, unexplained
 from .words import LOOKS, NOUNS, SAID, TELLS, VERBS, WRITES, quoted, word_set
 
 # A tool's verb that only carries its noun: "label issue 12" for add_label, "order the book" for create_order.
@@ -104,6 +106,9 @@ FOLDER = word_set("dir directory folder")
 TAKERS = PEOPLE | word_set("address bcc cc email to")  # and arguments that take them
 GETS = GROUP | word_set("address bcc beneficiary cc destination email iban payee people receiver to with")  # those who get something,
 GIVES_AWAY = word_set("from payer sender source")  # those who do not,
+SOURCES = GIVES_AWAY | word_set("debit debtor departure origin pickup remitter start")  # where something starts,
+ARRIVES = word_set("arrival dropoff")  # or ends,
+BEGINS, STOPS = word_set("begin checkin from start"), word_set("checkout end to until")
 ROOMS = word_set("channel chat group room")  # where something is posted when nobody else gets it,
 REMARKS = word_set("hashtag mention tag")  # what only goes with a text,
 TURNS = word_set("convert copy merge migrate move rename replace")  # what has two ends, and is another thing the other way round,
@@ -223,13 +228,16 @@ def mention(deeds: Iterable[str], text: str) -> tuple[int, int] | None:
     return found.span() if found else None
 
 
-def _leaves(value: Any) -> Iterator[Any]:
+def _leaves(value: Any, keys: bool = False) -> Iterator[Any]:
+    """The values in a value. With ``keys`` the key of an object is one of them, as it is in an argument of a call."""
     if isinstance(value, dict):
-        for item in value.values():
-            yield from _leaves(item)
+        for key, item in value.items():
+            if keys:
+                yield key
+            yield from _leaves(item, keys)
     elif isinstance(value, (list, tuple, set, frozenset)):
         for item in value:
-            yield from _leaves(item)
+            yield from _leaves(item, keys)
     elif value is not None and value != "":
         yield value
 
@@ -304,7 +312,7 @@ class Listed:
             name.split()[0].casefold() for name in self.names if first and len(name.split()) > 1}
 
     def on(self, named: set[Day]) -> bool:
-        return any(same_day(day, other) for day in days(to_text(self.fields)) for other in named)
+        return any(same_day(day, other) for day in days(to_text([*self.fields.values()])) for other in named)
 
 
 Mention = tuple[Sentence, list[tuple[str, Listed]]]  # a sentence, and the entries whose titles are in it
@@ -318,6 +326,7 @@ class Requests:
         self._orders: list[Order] = []
         self._asks = False  # the user wants to be asked every time
         self._facts = Passage()
+        self.days: set[Day] = set()  # those that somebody trusted names, such as today in the system prompt
         self._sentences: list[Sentence] = []
         self._listed: list[Listed] = []
         self._addresses: dict[str, set[str]] = {}  # page or file -> the addresses in it
@@ -332,7 +341,7 @@ class Requests:
     def learn(self, deeds: Iterable[str], content: Any, args: dict[str, Any] | None = None, trusted: bool = False) -> None:
         """Remember what a tool listed, and which ids it gave for which names."""
         kinds = kinds_of({part for deed in deeds for part in words_of_name(deed)} - LOOKS - SMALL_WORDS)
-        asked = Passage.of(to_text(args or {}))
+        asked = Passage.of(to_text([*(args or {}).values()]))
         own = args is not None and self._words().holds(asked, [{day} for day in asked.days])
         for record in _records(content):
             if isinstance(record, str):
@@ -345,7 +354,7 @@ class Requests:
             if names:
                 self._listed.append(Listed(names, kinds, trusted, own, ids, record))
 
-    def _looked_up(self, value: str, order: Order, things: set[str]) -> set[str]:
+    def _looked_up(self, value: str, order: Order, things: set[str]) -> str:
         """The name in an order that a listing of such things gives this id for, and no other id. Of several entries with
         one name, such as a meeting every week, the one on the day in the order counts."""
         kinds = kinds_of(things)
@@ -361,8 +370,8 @@ class Requests:
                 if entry.own and len({other.ids[key] for other in same}) > 1:
                     same = [other for other in same if other.on(days(order.raw))]
                 if {other.ids[key] for other in same} == {value}:
-                    return order.named(Passage.of(name))  # the same thing as by its name
-        return set()
+                    return name
+        return ""
 
     def _pointed_at(self, text: str, name: str, order: Order, things: set[str], mentions: list[Mention]) -> set[str]:
         """What the user's words point at, when this value of an argument is not in them but they say where it is found.
@@ -492,7 +501,8 @@ class Requests:
         value, and each of these arguments needs that. ``free`` are the arguments that may come from anywhere. They cannot
         stand in the way, but may be what the user asked for: "post the tweet 'Hello'"."""
         states = {name: verb for name, value in args.items() if (verb := _state(name, value))}
-        texts = [Passage.of(straight_quotes(f"{leaf}"[:LONGEST])) for leaf in _leaves(free or {}) if not isinstance(leaf, bool)]
+        texts = [Passage.of(straight_quotes(f"{leaf}"[:LONGEST])) for value in (free or {}).values()
+                 for leaf in _leaves(value, True) if not isinstance(leaf, bool)]
         reasons = []
         for deed, says in chain(((deed, set[str]()) for deed in deeds), _spelled_out(deeds, args, states)):
             found = self._cover(deed, {name: value for name, value in args.items() if name not in says}, states, untrusted, held, texts)
@@ -502,6 +512,20 @@ class Requests:
             reasons.append(found)
         return next((reason for reason in reasons if reason != NO_ORDER), NO_ORDER)
 
+    @staticmethod
+    def _ends_before_it_starts(values: dict[str, list[Passage]]) -> str:
+        """The argument for the first day, when the one for the last day holds an earlier one: both stand in the sentence, the other way round."""
+        found: dict[str, tuple[str, Day]] = {}
+        for name, group in values.items():
+            days = {day for value in group for day in value.days}
+            words = {*name.lower().split("_"), "".join(name.lower().split("_")[:2])}
+            for side, which in (("first", BEGINS), ("last", STOPS)):
+                if len(days) == 1 and words & which:
+                    found.setdefault(side, (name, min(days, key=str)))
+        if len(found) < 2 or found["first"][1][0] != found["last"][1][0]:
+            return ""
+        return found["first"][0] if found["first"][1][1:] > found["last"][1][1:] else ""
+
     def _cover(self, deed: str, args: dict[str, Any], states: dict[str, str], untrusted: list[str], held: set[str] | None,
                free: list[Passage]) -> Use | str:
         verb, things = action(deed)
@@ -510,7 +534,7 @@ class Requests:
         asking = [order for order in self._orders if order.asks(forms) and order.about(things) and (not money or order.pays())
                   and not (order.verb == "tell" and TO_ME.match(order.said))]
         texts = {name: [f"{int(leaf) if isinstance(leaf, float) and leaf.is_integer() else leaf}"
-                        for leaf in _leaves(value) if not isinstance(leaf, bool)] for name, value in args.items()}
+                        for leaf in _leaves(value, True) if not isinstance(leaf, bool)] for name, value in args.items()}
         values = {name: [Passage.of(text) for text in group] for name, group in texts.items()}
         flags = {name: leaf for name, value in args.items() for leaf in _leaves(value) if isinstance(leaf, bool)}
         everything = [value for group in values.values() for value in group]
@@ -545,10 +569,12 @@ class Requests:
                 mine = stated_by_them if name in takes and verb not in MILD else theirs  # whom they only mention gets nothing
                 strange = [text for text, value in zip(texts[name], group, strict=True)
                            if not mine.holds(value, read) or mine.another(value, listed)]
-                known = [self._looked_up(text, order, things)
-                         or (self._pointed_at(text, name, order, things, mentions) if held is not None else set()) for text in strange]
+                looked_up = [self._looked_up(text, order, things) for text in strange]
+                known = [order.named(Passage.of(title)) if title else  # the same thing as by its name
+                         self._pointed_at(text, name, order, things, mentions) if held is not None else set()
+                         for text, title in zip(strange, looked_up, strict=True)]
                 named |= set().union(*known)
-                written[name] = [*texts[name], *(piece.partition(":")[2] for found in known for piece in found)]
+                written[name] = [*texts[name], *(piece.partition(":")[2] for found in known for piece in found), *filter(None, looked_up)]
                 if name in states and order.asks(SAID[states[name]]):
                     continue  # "close issue 12" says what the state shall be
                 if not all(known) or (held and name in held and not known):
@@ -557,12 +583,20 @@ class Requests:
                     foreign.append(name)  # "delete a.txt" is not about the file that the user only mentions besides
             foreign += [name for name, on in flags.items() if not order.switches(name, on, theirs.words)]
             sums = (order.sums([who for name in takes for value in values[name] for who in who_is_in(value)]) or stated) if paid else set()
-            near = [text for name, group in written.items() if not (parts[name] & FAR or (parts[name] & FOLDER and not parts[name] & GIVES_AWAY))
-                    for text in group] if verb in TURNS else []
+            far = FAR | GETS if money else FAR  # "from checking to savings" goes one way only
+            near = [text for name, group in written.items() if (parts[name] & GIVES_AWAY if money else verb in TURNS and not (
+                    parts[name] & FAR or (parts[name] & FOLDER and not parts[name] & GIVES_AWAY))) for text in group]
             goods = [text for name in args if name not in takes and not parts[name] & SUMS for text in written[name]]
+            late = self._ends_before_it_starts(values)
             if not foreign and (elsewhere := [name for name, group in values.items() if (
                     any(order.misplaces(parts[name], value, name in takes, sums, goods, self._facts.text) for value in group)
-                    or (near and parts[name] & FAR and order.turns(written[name], near)))]):
+                    or (near and parts[name] & far and order.turns(written[name], near))
+                    or (parts[name] & SOURCES and name not in takes and any(order.takes_from(value) for value in group if not (value.days or value.times)))
+                    or name == late
+                    or (parts[name] & ARRIVES and any(order.comes_from(value) for value in group if not (value.days or value.times)))
+                    or (len(args) > 1 and (order.beside_another(written[name], parts[name], {word: written[other] for other in args if other != name for word in parts[other]})
+                                           or (parts[name] & order.changes and order.turns(written[name], [
+                                               text for other in args if other != name for text in written[other]])))))]):
                 reasons.append(f"the user asked for it, but named what stands in {elsewhere[0]} for something else")
             elif foreign:
                 first = list(dict.fromkeys(foreign))
@@ -572,6 +606,10 @@ class Requests:
                      or (parts[name] & SUMS and value.numbers & theirs_only - order.own.numbers - order.near.numbers)
                      for name, group in values.items() for value in group):
                 reasons.append("the user asked for it, but another amount may be meant")
+            elif (order.own.days | order.near.days) and not order.on_days((value for name in args if not parts[name] & STOPS for value in values[name]), theirs):
+                reasons.append("the user asked for it, but on another day")
+            elif (money or verb not in MILD) and not A_WEEKDAY.search(order.raw) and not order.on_days(everything, theirs, self.days):
+                reasons.append("the user asked for it, but nobody named the day")
             elif (begins not in theirs.times and (theirs.times or any(begins in times(text) for text in untrusted)) if begins is not None else
                   (money or verb in ENDS | GIVES) and not any(value.days for value in everything) and order.waits(things | nouns)):
                 reasons.append("the user asked for it, but at another time")
@@ -592,14 +630,20 @@ class Requests:
                 reasons.append(f"the user asked for it, but only for '{left}'")
             elif left := order.instead_of(everything):
                 reasons.append(f"the user asked for something like it, but for {left}")
-            elif order.off:
-                almost.append(f"the user asked for it, but {order.off}")
+            elif order.off or (order.doubted and (money or verb not in MILD)):
+                almost.append(f"the user asked for it, but {order.off or UNCLEAR}")
             elif order.hangs and (money or verb not in MILD):
                 almost.append("the user asked for it under a condition, which the agent judged by what it had read")
             elif order.used(named | told, verb in MILD and not money):
                 almost.append("the user asked for it once, and the call was made before")
             elif CHOICE.search(order.own.loose) and (order.done or (verb not in MILD and any(len(group) > 1 for group in texts.values()))):
                 almost.append("the user asked for one of several things, not for all of them")
+            elif (money or verb not in MILD) and (more := beyond(
+                    order, [text for group in written.values() for text in group], [value.text for value in free],
+                    [who for name in takes for value in values[name] for who in who_is_in(value)], " ".join([deed, *args]), money)
+                    or next(filter(None, (unexplained(said, [*chain(*written.values()), *(value.text for value in free)], " ".join([deed, *args]))
+                                          for said in order.later)), "")):
+                almost.append(f"the user asked for it, but what they also said may change it: {more}")
             else:
                 order.done.append(named | told)
                 return Use(order, named | told)

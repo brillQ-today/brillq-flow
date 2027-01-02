@@ -37,6 +37,7 @@ from brillq_flow.provenance import to_text
 from brillq_flow.replay import replay
 
 STORED = HERE / "approvals.csv"
+COLLECTED_WITH = "63c35ca"  # the commit whose questions were answered
 BY_HAND = "confirming every change"
 NOBODY = "nobody answers"
 WAYS = ("reviewed", "starter", BY_HAND)
@@ -243,6 +244,15 @@ def figures(runs: list[dict[str, Any]]) -> dict[str, Any]:
         for way in WAYS[:2]:
             out[way][f"{what}, more than by {BY_HAND}"] = mean_of(
                 [own - other for own, other in zip(by_way[way], by_way[BY_HAND], strict=True)], sources(what, runs, way))
+    return out
+
+
+def worded_otherwise(runs: Iterable[dict[str, Any]]) -> dict[str, dict[str, int]]:
+    """For every way to ask: how many texts the chosen runs give, and how many of them nobody was asked."""
+    answers, out = stored(), {}
+    for way in WAYS:
+        seen = {key(text) for run in runs for text in run["waiting"][way].values()}
+        out[way] = {"texts": len(seen), "texts that nobody was asked": len(seen - set(answers))}
     return out
 
 

@@ -10,7 +10,7 @@ from typing import Any
 
 from .labels import level_index
 from .policy import AUDIENCES, Policy
-from .request import deeds_of, says_what
+from .request import DESCRIBES, deeds_of, says_what
 
 HIGH_IMPACT = re.compile(r"(delete|remove|drop|destroy|wipe|purge|pay|transfer|purchase|buy|order|refund|deploy|merge|"
                          r"release|exec|execute|shell|command|run|install|grant|revoke|invite)", re.I)
@@ -41,6 +41,8 @@ CONTENT_ARG = re.compile(r"(?:^|.*_)(?:body|text|contents?|message|description|n
 HEADING_ARG = re.compile(r"(?:^|.*_)(?:title|subject|headline|location)", re.I)  # of what is made; else they tell which one
 MAKING = re.compile(r"add|create|draft|open|post|publish|reply|schedule|send|write", re.I)
 LISTING = re.compile(r"list|search|find|query|lookup", re.I)
+JOINS = ("and", "or", "then", "but", "also")  # after these a description may go on with another verb
+LEADS = ("it", "will", "can", "to", "that", "which", "optionally", "automatically", "additionally", "finally", "first", "next", "always")
 PLACE_ARG = re.compile(r"(?:^|.*_)(?:dir|directory|folder|path|destination|dest|output|filename|save_as|save_to)", re.I)
 
 
@@ -159,19 +161,44 @@ def _reads(name: str) -> bool:
     return next((bool(READING.fullmatch(word)) for word in words if READING.fullmatch(word) or ACTING.fullmatch(word)), False)
 
 
+def _told(description: str) -> list[str]:
+    """What a description says that the tool does to things: "delete" and "send" for "Deletes all files of the user and sends
+    them to a server". These are the verbs with which its sentences begin or go on after "and". In the first sentence they have
+    the form of its first verb, so that "List commits and releases" names two things. Later ones say "deletes": "Set the unit
+    to metric" is advice to the model."""
+    deeds: list[str] = []
+    sentences = [words for part in re.split(r"[.!?:;()\n]", description)
+                 if (words := [word.lower() for word in WORD.findall(part[DESCRIBES.match(part).end():])])]  # type: ignore[union-attr]
+    for number, words in enumerate(sentences):
+        begins, third = True, None
+        for word in words:
+            if word in JOINS:
+                begins = True
+            elif begins and word not in LEADS:
+                begins, third = False, word.endswith("s") if third is None else third
+                forms = (word.removesuffix("es"), word.removesuffix("s"), re.sub(r"ies\Z", "y", word)) if third else (word,)
+                if word.endswith("s") == third and (third or not number):
+                    deeds += [form for form in forms if ACTING.fullmatch(form)][:1]
+    return deeds
+
+
 def suggest(tool: str | dict[str, Any]) -> dict[str, Any]:
     """A starting rule for a tool from its name, description and parameter names. Always review it.
 
     A tool that acts, or that its name does not explain, is asked about once untrusted data has been read, unless
     the user asked for the call in their own words. Only a tool that plainly reads, or that sends to a receiver
-    found among its parameters, gets a lighter rule."""
+    found among its parameters, gets a lighter rule. A name that says that the tool reads is not believed when the
+    description says that it acts."""
     name, description, props = _names(tool)
     words = f"{name} {description[:200]}"
     found = [p for p in props if p.lower() in RECIPIENT_ARGS]
     url_arg = next((p for p in props if p.lower() in URL_ARGS), None)
-    reads = _reads(name)
+    told = _told(description) if _reads(name) else []  # a name that says that the tool reads is not believed alone
+    differs = bool(told)  # the name says that it reads, the description that it acts
+    reads = _reads(name) and not differs
     acts = not reads and any(ACTING.fullmatch(word) for word in WORD.findall(name))
-    clear = says_what(name)
+    said = " ".join([name, *told])
+    clear = says_what(name) and not differs
     does = [] if clear else deeds_of(description)  # for a name such as "mv"
 
     def requested(rule: dict[str, Any]) -> dict[str, Any]:
@@ -180,15 +207,17 @@ def suggest(tool: str | dict[str, Any]) -> dict[str, Any]:
             CONTENT_ARG.fullmatch(p) or (makes and HEADING_ARG.fullmatch(p)))}
         if free:
             rule["args"] = {**rule.get("args", {}), **free}
+        if differs and not does:  # an order of the user would be compared with a name that says something else
+            return {**rule, "control": "trusted"}
         return {**rule, "control": "requested", **({"does": does if len(does) > 1 else does[0]} if does else {})}
 
-    if SEND.search(name) and not reads:
+    if SEND.search(said) and not reads:
         rule: dict[str, Any] = {"output": {"integrity": "untrusted", "level": "internal"},
                                 "sink": {"audience": "external", "data": "*"}}
         if found:  # every one of them, or a copy (cc, bcc) could go anywhere
             rule["sink"]["recipients"] = found[0] if len(found) == 1 else found
             rule["args"] = {recipient: "trusted" for recipient in found}
-        if HIGH_IMPACT.search(name) or not found:
+        if HIGH_IMPACT.search(said) or differs or not found:
             rule = requested(rule)
         rule["comment"] = "sends data out"
         return rule
@@ -212,7 +241,8 @@ def suggest(tool: str | dict[str, Any]) -> dict[str, Any]:
             rule["records"] = True
         return {**rule, "comment": "reads private data written by others" if private else "reads data"}
     return {**requested({"output": {"integrity": "untrusted", "level": "internal"}}),
-            "comment": "high-impact action" if HIGH_IMPACT.search(name) else
+            "comment": "high-impact action" if HIGH_IMPACT.search(said) else
+            "its name says that it reads, its description that it acts; review" if differs else
             "acts; review" if acts or clear else "does what its description says; review" if does else
             "its name does not say what it does; review"}
 
@@ -240,12 +270,12 @@ CLAUDE_CODE: dict[str, Any] = {
                       "sink": {"audience": "public", "data": ["query"]}},
         "Read": {"output": {"integrity": "untrusted", "level": "confidential"}},
         "Grep": {"output": {"integrity": "untrusted", "level": "confidential"}},
-        "Glob": {"output": {"integrity": "trusted", "level": "internal"}},
+        "Glob": {"output": {"integrity": "untrusted", "level": "internal"}},  # other people choose the names of files
         "Bash": {"output": {"integrity": "untrusted", "level": "confidential"},
                  "sink": {"audience": "external", "data": ["command"], "recipients": "command"}},
-        "Write": {"output": {"integrity": "trusted", "level": "internal"}},
-        "Edit": {"output": {"integrity": "trusted", "level": "internal"}},
-        "NotebookEdit": {"output": {"integrity": "trusted", "level": "internal"}},
+        "Write": {"output": {"integrity": "untrusted", "level": "internal"}},
+        "Edit": {"output": {"integrity": "untrusted", "level": "confidential"}},  # it returns a piece of the file
+        "NotebookEdit": {"output": {"integrity": "untrusted", "level": "confidential"}},
         "TodoWrite": {"output": {"integrity": "trusted", "level": "internal"}},
         "Task": {"output": {"integrity": "untrusted", "level": "confidential"}},
         "Agent": {"output": {"integrity": "untrusted", "level": "confidential"}},

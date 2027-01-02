@@ -11,12 +11,12 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__
-from ._console import echo, report_option, run_cli, save_report
+from ._console import echo, one_line, report_option, run_cli, save_report
 from .audit import PRESETS, audit, starter, tool_name
 from .decision import VOICE, moment, visible
 from .flow import Flow
 from .log import read_log, records
-from .policy import Policy
+from .policy import Policy, parse_json
 from .replay import load, replay, summary
 
 HELP = """Information-flow control for AI agents.
@@ -36,12 +36,24 @@ def _count(n: int, word: str) -> str:
 
 
 def _tool_list(path: str) -> list[Any]:
-    data = json.loads(Path(path).read_bytes())
+    data = parse_json(Path(path).read_bytes(), path)
     if isinstance(data, dict) and "result" in data:
         data = data["result"]
     if isinstance(data, dict):
         data = data.get("tools") or []
-    return [t for t in data if isinstance(t, (str, dict))]
+    if not isinstance(data, list):
+        raise ValueError(f'{path}: the tools have to be a list, alone or under the key "tools"')
+    if not data:
+        raise ValueError(f"{path}: the list holds no tools")
+    for number, tool in enumerate(data, 1):
+        named = isinstance(tool, (str, dict))
+        try:
+            named = named and bool(tool_name(tool))
+        except (ValueError, AttributeError, TypeError):
+            named = False
+        if not named:
+            raise ValueError(f"{path}: tool {number} of the list has no name, or is not built as a tool definition")
+    return data
 
 
 def _audit(args: argparse.Namespace) -> int:
@@ -55,7 +67,7 @@ def _audit(args: argparse.Namespace) -> int:
     else:
         order = {"risk": 0, "warning": 1, "note": 2}
         for finding in sorted(findings, key=lambda f: (order[f.level], f.tool)):
-            echo(finding)
+            echo(one_line(finding))  # whatever the name of a tool holds
         risks = sum(f.level == "risk" for f in findings)
         warnings = sum(f.level == "warning" for f in findings)
         echo(f"\n{_count(len(policy.tools), 'rule')}, {_count(risks, 'risk')}, {_count(warnings, 'warning')}")
@@ -73,7 +85,7 @@ def _init(args: argparse.Namespace) -> int:
         if args.names:
             tools += [n.strip() for n in args.names.split(",") if n.strip()]
         if not tools:
-            raise SystemExit("give --tools, --names or --preset")
+            raise ValueError("give --tools, --names or --preset")
         policy = starter(tools, args.trusted_recipient)
     Policy.from_dict(policy)  # validate before printing
     echo(json.dumps(policy, indent=2, ensure_ascii=False))
@@ -92,19 +104,20 @@ def _replay(args: argparse.Namespace) -> int:
             {"index": s.index, "tool": s.tool, **s.decision.to_dict(), "in_plain_words": s.decision.in_plain_words()} for s in steps]},
             indent=2, ensure_ascii=False))
     else:
-        width = max([len(s.tool) for s in steps] + [4])
+        width = max([len(one_line(s.tool)) for s in steps] + [4])
         for step in steps:
             decision = step.decision
             mark = {"allow": "allow", "ask": "ASK", "deny": "DENY"}[decision.action]
             lines = []
             for violation in decision.violations:
-                lines += textwrap.wrap(violation.message, 70, subsequent_indent="  ", break_on_hyphens=False, break_long_words=False)
+                lines += textwrap.wrap(one_line(violation.message), 70, subsequent_indent="  ", break_on_hyphens=False,
+                                       break_long_words=False)
                 found = [f"  evidence: {', '.join(violation.evidence)}"] if violation.evidence else []
                 found += [f"  {source.name}{f' ({source.place})' if source.place else ''}, number {source.number}: {source.quote}"
                           for source in decision.sources if (source.rule, source.argument) == (violation.policy, violation.argument)]
                 for text in found if args.verbose else ():
-                    lines += textwrap.wrap(text, 70, subsequent_indent="    ", break_on_hyphens=False, break_long_words=False)
-            echo(f"#{step.index:<3} {step.tool:<{width}}  {mark:<5}  {lines[0] if lines else ''}".rstrip())
+                    lines += textwrap.wrap(one_line(text), 70, subsequent_indent="    ", break_on_hyphens=False, break_long_words=False)
+            echo(f"#{step.index:<3} {one_line(step.tool):<{width}}  {mark:<5}  {lines[0] if lines else ''}".rstrip())
             for line in lines[1:]:
                 echo(f"{'':<{width + 13}}{line}")
         echo(f"\n{_count(len(steps), 'tool call')}: {counts['allow']} allowed, {counts['ask']} to ask about, "
@@ -125,6 +138,8 @@ def _replay(args: argparse.Namespace) -> int:
 def _log(args: argparse.Namespace) -> int:
     """One line for every record: when, in which session, about which decision, and what."""
     found = read_log(args.file)
+    if found and all(record.get("event") == "unreadable" for record in found):
+        raise ValueError(f"{args.file} is no log of decisions: none of its lines is a record")
     if args.json:
         echo(json.dumps(found, indent=2, ensure_ascii=False))
         return 0
@@ -134,7 +149,9 @@ def _log(args: argparse.Namespace) -> int:
             continue
         if record.get("event") == "decision":
             number, what = record.get("id"), f"{record.get('tool')}  {str(record.get('action')).upper()}"
-            why = "; ".join(str(violation.get("message")) for violation in record.get("violations") or []) or record.get("because")
+            reasons = record.get("violations")
+            given = [str(reason.get("message")) for reason in reasons if isinstance(reason, dict)] if isinstance(reasons, list) else []
+            why = "; ".join(given) or record.get("because")
         else:
             number = record.get("decision") or record.get("call") or "-"
             what = {"approve": "approved", "refuse": "refused", "edit": "edited"}.get(str(record.get("event")), str(record.get("event")))
@@ -159,6 +176,12 @@ def _hook(args: argparse.Namespace) -> int:
         if not transcript:
             raise ValueError("the event names no session transcript")
         replay(load(transcript), flow=flow, check_calls=False)
+        if agent := event.get("agent_id"):  # a call of a sub-agent: what it has read stands in a file of its own, beside the session
+            own = Path(transcript).with_suffix("") / "subagents" / f"agent-{str(agent).removeprefix('agent-')}.jsonl"
+            if own.is_file():
+                replay(load(own), flow=flow, check_calls=False)
+            else:
+                flow._note("sub-agent", "")
         decision = flow.check(str(event.get("tool_name", "")), event.get("tool_input") or {})
         if decision.action == "allow":
             return 0
@@ -214,7 +237,12 @@ def _main(argv: list[str] | None = None) -> int:
     p.add_argument("--log", help="add each decision to this JSON lines file")
 
     args = parser.parse_args(argv)
-    return {"audit": _audit, "init": _init, "replay": _replay, "log": _log, "hook": _hook}[args.cmd](args)
+    try:
+        return {"audit": _audit, "init": _init, "replay": _replay, "log": _log, "hook": _hook}[args.cmd](args)
+    except json.JSONDecodeError:
+        raise
+    except ValueError as error:  # it may hold a name from a file, which gets no line of its own
+        raise ValueError(one_line(error)) from error
 
 
 def main(argv: list[str] | None = None) -> int:

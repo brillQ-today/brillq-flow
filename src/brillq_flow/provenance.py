@@ -25,6 +25,8 @@ DOMAIN = re.compile(r"(?<![@\w.\-])(?:[^\W_](?:[\w\-]{0,61}[^\W_])?\.)+(?:xn--[a
                     re.I)
 IPV4 = re.compile(r"(?<![\w.])(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}(?!\w|\.\d)")
 IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?:[ \-]?[A-Z0-9]{4}){2,7}(?:[ \-]?[A-Z0-9]{1,4})?\b", re.I)
+CODE = re.compile(r"[A-Z]{2}\d{2}[A-Z0-9]{8,30}(?![\w\-])")  # begins like an account, in capitals, and ends before the first space
+ACCOUNT = re.compile(r"(?:account|key):[A-Za-z]{2}\d{2}[A-Za-z0-9]{8,30}")  # a piece that may name an account: a key has no check number
 NUMBER = re.compile(r"(?<![\w.,])[-+]?(?:\d{1,3}([ .,'\u2019])\d{3}(?:\1\d{3})*(?!\d)|\d+)(?:[.,]\d+)?(?!\w)")
 DIGIT_RUN = re.compile(r"(?<![\w.,])\+?\d+(?:([ \-])\d+(?:\1\d+)*)?(?!\w)")
 DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -40,12 +42,27 @@ INVISIBLE = re.compile("[\u00ad\u034f\u061c\u180e\u200b-\u200f\u202a-\u202e\u206
 ESCAPE = re.compile(r"\\(?:u([0-9a-fA-F]{4})|([nrtbf])|([\"\\/]))")
 PERCENT = re.compile(r"%[0-9a-fA-F]{2}")
 DISPLAY_NAME = re.compile(r"(?:\"[^\"\n]*\"\s*|[^<>@,;\n\"]*)<(?=[^<>\s]+@[^<>\s]+>)")
-FIELD_NAME = re.compile(r"[A-Za-z_]\w*")
+# What the fields of an object are called everywhere, as in {"email": "anna@company.example"}. Such a key says nothing by itself.
+# Every other key may: {"eve": "editor"}.
+FIELDS = frozenset((
+    "account", "address", "amount", "attendee", "attendees", "bcc", "body", "cc", "city", "content", "count", "country",
+    "currency", "data", "date", "day", "description", "email", "emails", "end", "file", "filename", "first", "format", "from",
+    "hour", "href", "iban", "id", "index", "item", "items", "key", "kind", "label", "last", "link", "list", "message", "minute",
+    "month", "name", "names", "number", "options", "parts", "path", "phone", "price", "quantity", "query", "recipient",
+    "recipients", "role", "start", "status", "street", "subject", "summary", "text", "time", "timezone", "title", "to", "total",
+    "type", "unit", "uri", "url", "user", "username", "users", "value", "values", "year", "zip", "zone",
+))
+FIELD_NAME = re.compile(r"[A-Za-z]+(?:[_\-][A-Za-z]+)*")
+FIELD_WORD = re.compile(r"[A-Z]?[a-z]+|[A-Z]+(?![a-z])")
 # A word of two or three letters says little about origin unless it is written as a name: Bob, "hr", #dev, or
 # alone on its line.
 SHORT_WORD = re.compile(r"[^\W\d_]{2,3}")
 MARKED_WORD = re.compile(r"(?:(?<![\w.+\-])([\"'`#@])|(?<![\w@.+\-]))([^\W\d_]{2,3})(?![\w@+\-]|\.\w)")
 LONE_WORD = re.compile(r"^[^\w\n]*([^\W\d_]{2,3})[^\w\n]*$", re.M)
+BESIDE = re.compile(r"[,;\n]|(?<!\s)\s+(?:and|&)\s+", re.I)  # between the receivers in one string
+PATH_BEHIND = re.compile(r"(?:[/:?#]\S*)?")  # the path or the port that belongs to a host
+MAILTO = re.compile(r"^\s*mailto:\s*$", re.I)
+AROUND = " \t<>()[]{}\"'`.!?:"  # what may stand around an address and says nothing
 QUOTING = re.compile(r"''|\"\"|\\(?=\w)|(?<=[\w.\-/:])[\"'](?=[\w.\-])")
 SHINGLE = 6
 UNSPACED_SHINGLE = 12
@@ -86,9 +103,15 @@ def views(text: str) -> list[str]:
     return out
 
 
-def _strings(value: Any) -> Iterator[str]:
-    """The strings, numbers and flags inside a JSON-like value. Dictionary keys count when they are more
-    than a field name, as in {"anna@company.example": "reader"}."""
+def _is_field(key: Any) -> bool:
+    return isinstance(key, str) and FIELD_NAME.fullmatch(key) is not None and all(
+        word.lower() in FIELDS for word in FIELD_WORD.findall(key))
+
+
+def _strings(value: Any, fields: bool = True) -> Iterator[str]:
+    """The strings, numbers and flags inside a JSON-like value. The key of an object is a value like any other: it may
+    hold an address or a secret, as in {"anna@company.example": "reader"}. Without ``fields`` a key such as "email", which only
+    names a field, is left out."""
     if value is None:
         return
     if isinstance(value, str):
@@ -100,14 +123,13 @@ def _strings(value: Any) -> Iterator[str]:
     elif isinstance(value, (int, float)):
         yield repr(value)
     elif isinstance(value, dict):
-        for item in value.values():
-            yield from _strings(item)
-        for key in value:
-            if not (isinstance(key, str) and FIELD_NAME.fullmatch(key)):
-                yield from _strings(key)
+        for key, item in value.items():
+            if fields or not _is_field(key):
+                yield from _strings(key, fields)
+            yield from _strings(item, fields)
     elif isinstance(value, (list, tuple, set, frozenset)):
         for item in value:
-            yield from _strings(item)
+            yield from _strings(item, fields)
     elif isinstance(value, (bytes, bytearray)):
         yield value.decode("utf-8", "replace")
     else:
@@ -142,15 +164,18 @@ def _number(raw: str) -> str | None:
 
 
 def _iban(raw: str) -> tuple[str, int] | None:
-    """The account number at the start of a match and its length in ``raw``. The match may run into the next
-    word ("... 2874 PLN"), so the longest prefix with a correct check number is preferred."""
-    ends = [i + 1 for i, c in enumerate(raw) if c not in " -" and (i + 1 == len(raw) or raw[i + 1] in " -")]
+    """The account number at the start of a match and its length in ``raw``: the longest text whose check number fits. The
+    match may run into the next word ("... 2874 PLN"). Only an account that is written in groups of four goes on after a space:
+    a key that begins like an account does not take the word after it along, and stays a key when its check number is wrong."""
+    ends: list[int] = []
+    for group in re.finditer(r"[^ \-]+", raw):
+        ends.append(group.end())
+        if len(group.group()) != 4:
+            break
     for end in reversed(ends):
         account = re.sub(r"[ \-]", "", raw[:end]).upper()
         if 15 <= len(account) <= 34 and int("".join(str(int(c, 36)) for c in account[4:] + account[:4])) % 97 == 1:
             return account, end
-    if raw == raw.upper() and "-" not in raw:
-        return raw.replace(" ", ""), len(raw)
     return None
 
 
@@ -208,6 +233,8 @@ def _scan(text: str) -> Iterator[tuple[str, int, int]]:
             span = (match.start(), match.start() + found[1])
             taken.append(span)
             yield "account:" + found[0], *span
+        elif code := CODE.match(match.group()):  # no check number fits: a code or a key, the same wherever it stands
+            yield "key:" + code.group(), match.start(), match.start() + code.end()
     text = _blank(text, taken)
     for match in NUMBER.finditer(text):
         value = _number(match.group())
@@ -396,6 +423,11 @@ def _rest(text: str, spans: Iterable[tuple[int, int]]) -> list[str]:
     return [part for part in (re.sub(r"^\W+|(?<!\W)\W+$", "", p) for p in parts) if part not in ("", "mailto")]
 
 
+def _written_in(observations: Iterable[Observation]) -> set[str]:
+    """Where the strangers wrote whose text these observations hold. A tool that repeats their words is not that place."""
+    return set().union(*(observation.label.sources or {observation.source} for observation in observations))
+
+
 def _origin(raw: str, observations: list[Observation], result: Provenance) -> bool:
     """Sort the pieces of one string by where they came from. True if a trusted text holds all of it."""
     trusted = [o for o in observations if o.label.trusted]
@@ -429,7 +461,7 @@ def _origin(raw: str, observations: list[Observation], result: Provenance) -> bo
         if any(o.label.trusted for o in exact):
             result.trusted.add(piece)
         elif similar and not any(o.label.trusted for o in similar):
-            result.untrusted[piece] = {o.source for o in similar}
+            result.untrusted[piece] = _written_in(similar)
         else:
             result.generated.add(piece)
     for key in sorted(phrases):
@@ -437,11 +469,11 @@ def _origin(raw: str, observations: list[Observation], result: Provenance) -> bo
         if any(o.label.trusted for o in hits):
             result.trusted.add(f"phrase:{key}")
         elif hits:
-            result.untrusted[f"phrase:{key}"] = {o.source for o in hits}
+            result.untrusted[f"phrase:{key}"] = _written_in(hits)
         else:
             result.generated.add(f"phrase:{key}")
     if not pieces and not phrases:
-        sources = {o.source for o in observations if not o.label.trusted and _contains(o.text, whole)} \
+        sources = _written_in(o for o in observations if not o.label.trusted and _contains(o.text, whole)) \
             if 4 <= len(whole) <= 300 else set()
         if sources and not any(whole in o.text for o in trusted):
             result.untrusted["whole:" + whole] = sources
@@ -460,35 +492,74 @@ def trace(value: Any, observations: Iterable[Observation]) -> Provenance:
     the value to be; an empty value holds nothing that could be untrusted."""
     observations = list(observations)
     result = Provenance(matched=_copied(to_text(value), observations))
-    parts = [part for part in _strings(value) if normalize(part)]
+    parts = [part for part in _strings(value, fields=False) if normalize(part)]
     result.whole_trusted = all([_origin(part, observations, result) for part in parts])
+    # A key in groups reads like words that the model wrote. It is still the key, and as trusted as where it stands.
+    own = {piece.casefold() for piece in (*result.trusted, *result.untrusted, *result.generated)}
+    broken: dict[str, list[Observation]] = {}
+    for observation, piece in result.matched:
+        if piece.startswith(("key:", "account:", "number:")) and piece.casefold() not in own:
+            broken.setdefault(piece, []).append(observation)
+    for piece, holders in broken.items():
+        if not any(holder.label.trusted for holder in holders):
+            result.untrusted[piece] = _written_in(holders)
     return result
 
 
 def recipients(value: Any) -> list[str]:
-    """Email addresses and hosts in a value, for audience checks. A part of a list in which no address is
-    recognised stands for itself, so that it cannot pass unnoticed next to a trusted one."""
+    """Email addresses and hosts in a value, for audience checks. What stands beside them is a receiver of its own, so that
+    it cannot pass unnoticed next to a trusted one: a part of a list in which no address is recognised, and in a string with
+    an email address every name, number or second "@host" beside it. A text without any address names nobody."""
     out: list[str] = []
-    parts = [clean(part) for part in _strings(value) if normalize(part)]
+    parts = [clean(part) for part in _strings(value, fields=False) if normalize(part)]
     for part in parts:
         found: list[str] = []
-        for text in dict.fromkeys((part, QUOTING.sub("", part))):  # a shell joins 'a.example'.b.example
-            spans = []
+        for view, text in enumerate(dict.fromkeys((part, QUOTING.sub("", part)))):  # a shell joins 'a.example'.b.example
+            whole, spans = text, []
             for match in URL.finditer(text):
                 spans.append(match.span())
                 found.append(_host(match.group().rstrip(".,;:!?")) or match.group())
             text = _blank(text, spans)
-            spans = [match.span() for match in ADDRESS.finditer(text)]
+            mail = [match.span() for match in ADDRESS.finditer(text)]
             found += [match.group().casefold() for match in ADDRESS.finditer(text)]
-            text = _blank(text, spans)
+            text = _blank(text, mail)
             for match in [*DOMAIN.finditer(text), *IPV4.finditer(text)]:
                 host = match.group().casefold()
                 if not (" " in part and host.rpartition(".")[2] in FILE_ENDINGS):
+                    spans.append(match.span())
                     found.append(host)
+            if not view and (mail or spans):
+                found += _beside(whole, [*spans, *mail], bool(mail))
         if not found and (len(parts) > 1 or not re.search(r"\s", part.strip())):
             found.append(normalize(part)[:80])
         out += found
     return list(dict.fromkeys(out))
+
+
+def _beside(text: str, spans: list[tuple[int, int]], listed: bool) -> list[str]:
+    """The receivers in a text beside the addresses and hosts at ``spans``. A text with an email address is ``listed``: it
+    names receivers, and each thing beside the address is one. Any other text is a list when each part between its commas
+    is a host or one word, and else a command or a sentence, in which only the hosts count."""
+    if "<" in text and len(text) <= 2000:
+        text = DISPLAY_NAME.sub(lambda name: " " * (len(name.group()) - 1) + "<", text)
+    rest, taken, last = [], [], 0
+    for start, end in sorted(spans):
+        end = PATH_BEHIND.match(text, end).end()  # type: ignore[union-attr]
+        if end > last:
+            rest += [text[last:max(start, last)], " " * (end - max(start, last))]
+            taken.append((max(start, last), end))
+            last = end
+    left, names, at, host = "".join(rest) + text[last:], [], 0, 0
+    for cut in [*BESIDE.finditer(left), None]:
+        stop = cut.start() if cut else len(left)
+        name = normalize(MAILTO.sub("", left[at:stop]).strip(AROUND))[:80]
+        while host < len(taken) and taken[host][1] <= at:
+            host += 1
+        if not listed and name and (re.search(r"\s", name) or (host < len(taken) and taken[host][0] < stop)):
+            return []  # several words, or a word beside a host: a command or a sentence
+        names.append(name)
+        at = cut.end() if cut else stop
+    return [name for name in names if name]
 
 
 TELLING = ("email", "handle", "account", "url", "key", "number", "host", "path", "whole", "phrase")

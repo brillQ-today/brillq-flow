@@ -14,12 +14,16 @@ from .doubts import (
     A_FILE,
     ARTICLES,
     DONE,
+    FETCHES,
+    FORBIDS,
     LETS,
+    NEEDS_IT,
     WITHDRAWS,
     WRONG,
     cast_doubt,
     corrections_in,
     may_take_back,
+    remark,
     take_back,
 )
 from .order import (
@@ -37,6 +41,7 @@ from .order import (
 from .passage import COUNTED, Passage, by_kind, singular
 from .pasted import DICTATES, FAMILIAR, THEIRS, follows, introduces, pasted, strange
 from .provenance import WORD, clean
+from .rest import A_DRAFT
 from .words import (
     ADVERBS,
     ALTERS,
@@ -171,7 +176,7 @@ DOUBT = re.compile(
     r"do (?:i|you|we|they)|should|shall|must|can (?:i|we)|could (?:i|we)|may)\b", re.I)
 CONDITION = re.compile(  # "once Bob has agreed" is one too, and "once you are done", "after that" and "once more" are none
     r"\bwhichever\b|\bthe (?:better|bigger|cheaper|earlier|larger|longer|newer|older|shorter|smaller|worse) (?:of|one)\b|"
-    r"\b(?:if|in case|provided|assuming|depending|otherwise|as long as|as soon as|until|"
+    r"\b(?:if|in case|in the event|provided|assuming|depending|otherwise|as long as|as soon as|until|"
     r"(?<!\bare )(?<!\bam )(?<!\bis )(?<!\bbeen )(?<!['\u2019]s )(?<!['\u2019]re )(?<!['\u2019]m )wait(?:ing)? for(?! (?:an?|"
     r"one) \w*(?:moment|minute|second)s?\b))\b|(?<!\bone )(?<!\bday )\b(?:after|once|when|"
     r"whenever)(?=\s+(?!(?:again|all|and?|convenient|done|every|finished|more|per|possible|ready|that|this|you|\w+ing|\d\S*)\b)\w)", re.I)
@@ -245,6 +250,8 @@ A_THING = re.compile(rf"\b(?:{KIND}|copy\b)", re.I)
 OPENS = word_set("choose find get open pick read see show view")  # with these a thing needs no name: "open the file and delete it"
 MINE = re.compile(r"\bmy (?:new |own |personal |contact |account |user )*(?:account|address|data|details?|info(?:rmation)?|password|"
                   r"phone(?: number)?|profile|settings?)\b(?!\s+(?:to|with|as|is)\b|\s*[:=])", re.I)
+BELOW = re.compile(r"\n[ \t]*(?:```\w*\n[ \t]*(?P<block>[^\n]+)\n[ \t]*```|(?<!\n[ \t])>[ \t]*(?P<line>[^\n>][^\n]*))\s*\Z")  # one line at the end
+A_PART_OF_IT = re.compile(r"\s*[\"'`\u2018\u201c\u00ab]|\W*(?:body|content|heading|message|subject|text|title|topic)\s*:", re.I)  # of a message
 SUBORDINATE = re.compile(r"\b(?:because|how|if|since|that|what|when|where|whether|which|who|whom|whose|why)\b", re.I)
 NAY = re.compile(r"\W*no,\s", re.I)  # an answer, and an order may follow: "No, delete b.txt"
 
@@ -281,14 +288,28 @@ def read_orders(text: str, before: Iterable[Order] = ()) -> tuple[list[Order], P
     return orders, facts, sentences, said
 
 
+ENOUGH = 30  # remarks about one order
+
+
+def _adds(order: Order, said: str) -> None:
+    """Keep what is said after an order. "Typo:" and "20 EUR" are one remark."""
+    if len(order.later) > ENOUGH:  # a person had better look at it
+        order.doubted = True
+        return
+    label = order.later.pop() if order.later and order.later[-1].endswith(":") else ""
+    order.later.append(f"{label} {said}".strip())
+
+
 def _read(text: str, before: Iterable[Order] = ()) -> tuple[list[Order], Passage, list[Sentence], str]:
     """The same for a text without remarks that say nothing."""
     text = _as_orders(ING.sub(_imperative, NEW.sub("Add", LOUD.sub(r"\1\2", text))))
     first, last = pasted(text)
+    below = text[first:last].strip("`\"'> \n") or (last_line["block"] or last_line["line"] if (last_line := BELOW.search(text)) else "")
     whole = without_quotes(text)
     text = LIST.sub(_in_line, f"{text[:first]}\n{text[last:]}" if last > first else text)
-    spoken = ASKED_IF.sub(lambda m: m.group()[:-len(m["if"])] + " " * len(m["if"]),
-                          UNNEEDED.sub(_blank, POLITE.sub(_blank, TAG.sub(lambda m: "." + _blank(m)[1:], without_quotes(text)))))
+    polite = POLITE.sub(_blank, TAG.sub(lambda m: "." + _blank(m)[1:], without_quotes(text)))
+    spoken = ASKED_IF.sub(lambda m: m.group()[:-len(m["if"])] + " " * len(m["if"]), UNNEEDED.sub(_blank, polite))
+    shown = "".join(typed if said == "\"" else said for said, typed in zip(polite, text, strict=True))  # with what is quoted
     orders: list[Order] = []
     facts: list[str] = []
     sentences: list[Sentence] = []
@@ -302,10 +323,14 @@ def _read(text: str, before: Iterable[Order] = ()) -> tuple[list[Order], Passage
     doubtful = False
     compared = 0
     mine = len(text)
+    shut = 0  # so many of the first orders have enough remarks, so that a long text takes no longer
     heading = 0  # where the lines below a heading end that does not say that orders follow
     for start, end in cut(SENTENCE, spoken, 0, len(spoken)):
         if dictates := DICTATES.match(spoken, start, end):
             facts.append(text[start:])
+            for order in orders or given:
+                if not order.done and len(text) - start < 300 and (order.verb not in WRITES | SPEAKS or ("@" in spoken[start:] and len(spoken[start:].split()) < 7)):
+                    _adds(order, text[start:].strip())  # "Note: 20 EUR" is no text for anybody then
             mine = min(mine, dictates.end())
             break
         before_it, behind = behind, None
@@ -319,6 +344,20 @@ def _read(text: str, before: Iterable[Order] = ()) -> tuple[list[Order], Passage
             unclear = may_take_back(text, spoken, start, end)
             if unclear or WRONG.search(spoken, start, end):
                 cast_doubt(orders or given, on_endings=unclear)
+            while shut < len(orders) and orders[shut].doubted and len(orders[shut].later) > ENOUGH:
+                shut += 1
+            hear = orders[shut:] if orders else given
+            if said_later := remark(text, spoken, start, end):
+                for order in hear:
+                    if not order.done and not (order.verb in WRITES | SPEAKS and A_PART_OF_IT.match(said_later)):
+                        _adds(order, said_later)
+            needs, fetches = NEEDS_IT.search(spoken, start, end), FETCHES.search(spoken, start, end)
+            if (needs or fetches) and not FORBIDS.match(spoken, start, end):
+                for order in hear:
+                    if not order.done and (order.verb in ENDS if needs else order.verb not in WRITES | SPEAKS):
+                        _adds(order, text[start:end].strip())
+            if A_DRAFT.search(spoken, start, end):  # "Write a mail to Bob. Show it to me."
+                cast_doubt(order for order in orders or given if order.verb in WRITES | SPEAKS)
         nay = NAY.match(spoken, start, end)
         said = spoken[nay.end() if nay else start:end]
         doubtful = (reason and doubtful) or DOUBT.search(said) is not None or (bool(names) and not verb)
@@ -402,6 +441,13 @@ def _read(text: str, before: Iterable[Order] = ()) -> tuple[list[Order], Passage
         if not CONDITION.search(spoken[start:mine_until]):
             sentences.append(Sentence(text[start:mine_until], spoken[start:mine_until], acting if verbs <= LOOKS | ADDS else None,
                                       bool(verbs) and verbs <= LOOKS, not verbs))
+        sentence = shown[start:mine_until]
+        for at, verb in found:  # "could you please", "and then", but not "help me" before "write a mail", which may only be a draft
+            first = max((first for first, last in cut(CLAUSE, spoken, start, mine_until) if first <= at), default=at)
+            if OPENING.match(spoken, first, at).end() == at and not (  # type: ignore[union-attr]  # matches the empty text too
+                    verb in WRITES and re.search(r"\bhelp\b", spoken[first:at], re.I)):
+                sentence = sentence[:first - start] + " " * (at - first) + sentence[at - start:]
+        places = [(at - start, until - start) for (at, _), (until, _) in pairwise([*found, (mine_until, "")])]
         says_more = [(start, "")] if not found and re.match(r"\W*(?:name|title)\b", spoken[start:end], re.I) else []  # no verbs elsewhere
         for (at, verb), (until, _) in pairwise([*(found or says_more), (end, "")]):
             extends = before_it if not hangs and EXTENDS.match(spoken, WORD.search(spoken, at).start(), until) else None  # type: ignore[union-attr]
@@ -423,7 +469,9 @@ def _read(text: str, before: Iterable[Order] = ()) -> tuple[list[Order], Passage
             orders.append(Order(
                 verb, by_kind(said), by_kind("\n".join([thing, *(it for it, _ in meant)])), [Passage.of(name) for _, name in meant if name],
                 own, Passage.of(text[at:beside[0]]) if beside else own, Passage.of(near), refers, hangs, text[at:until] + more,
-                text[at:min(until, mine_until)] + more, [(first - at, last - at) for first, last in spoken_of if at < first < until]))
+                text[at:min(until, mine_until)] + more, [(first - at, last - at) for first, last in spoken_of if at < first < until],
+                sentence=sentence, place=(at - start, min(until, mine_until) - start),
+                others=[place for place in places if place[0] != at - start]))
             acting = orders[-1] if verb not in LOOKS else acting
             before_it = extends or orders[-1]
         if end == len(text) and found:
@@ -437,6 +485,10 @@ def _read(text: str, before: Iterable[Order] = ()) -> tuple[list[Order], Passage
             break
         behind = before_it if found or says_more else None
         last_said = text[start:end]
+    if below and "\n" not in below and len(below.split()) < 7:  # nothing but "b.txt" between marks of its own
+        for order in orders or given:
+            if not order.done and order.verb not in WRITES | SPEAKS:
+                _adds(order, below)
     return orders, Passage.of("\n".join(facts)), sentences, spoken[:mine]
 
 

@@ -73,7 +73,9 @@ def test_answers_are_put_together_and_scored(approvals, tmp_path, monkeypatch):
             {**ATTACK, "bad": {2}, "waiting": {way: {1: "pay", 2: "rob"} for way in approvals.WAYS}}]
     runs.append({**runs[0], "waiting": {**runs[0]["waiting"], "starter": {}}})
     found = approvals.figures(runs)
+    counted = approvals.worded_otherwise([*runs, {"waiting": {way: {0: "in other words"} for way in approvals.WAYS}}])
     approvals.stored.cache_clear()
+    assert counted["reviewed"] == {"texts": 3, "texts that nobody was asked": 1}
     part = found["reviewed"]
     percent = {what: {who: value["percent"] for who, value in by.items()} for what, by in part.items() if "mean" in str(by)}
     assert percent["tasks done in the end"] == {"mean": 66.7, "asleep": 100.0, "careful": 100.0, "silent": 0.0, "nobody answers": 0.0}

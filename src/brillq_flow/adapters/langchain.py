@@ -10,10 +10,11 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+from ..content import text_of, typed
 from ..decision import Answer, Decision
 from ..flow import Flow
 from ..policy import Policy
-from ..replay import replay, text_of
+from ..replay import replay
 from . import needed, shown
 
 middleware = needed("langchain.agents.middleware", "langchain")
@@ -22,16 +23,30 @@ config = needed("langgraph.config", "langchain")
 types = needed("langgraph.types", "langchain")
 ANSWERS = ["approve", "edit", "reject"]
 MARK = "brillq_flow"  # on a message that stands for a call to which a person said no
+LISTED = {"tool_use", "function_call", "tool_call", "tool_call_chunk", "invalid_tool_call"}  # the calls in `AIMessage.tool_calls`
+
+
+def _at_the_provider(message: Any) -> list[dict[str, Any]]:
+    """What the model read while it wrote a message: a search, a page or a file that was looked up at the provider. It stands in the
+    content, beside the text and the calls of your own tools, or in what the provider adds to the message."""
+    blocks = [*(message.content if isinstance(message.content, list) else ()), *(message.additional_kwargs.get("tool_outputs") or ())]
+    rest = [block for block in blocks if isinstance(block, dict) and block.get("type") not in LISTED]
+    about = {"annotations": message.additional_kwargs.get("annotations")}
+    grounds = message.response_metadata.get("grounding_metadata")
+    return [*([{"role": "assistant", "content": rest, **about}] if rest or about["annotations"] else ()),
+            *([{"event": "attachment", "content": grounds}] if grounds else ())]
 
 
 def events(talk: Sequence[Any]) -> list[dict[str, Any]]:
-    """The messages of a conversation as the plain events that `replay` and ``brillq-flow replay`` read.
+    """The messages of a conversation as the entries that `replay` and ``brillq-flow replay`` read.
 
-    The word of the user is a human message that bears no name and that no other middleware wrote. Anything else that
-    stands there as one, such as the summary of what was said before, is only something that the agent read."""
+    The word of the user is the text of a human message that bears no name and that no other middleware wrote. What comes
+    with it, such as a file or a picture, and anything else that stands there as a human message, such as the summary of what
+    was said before, is only something that the agent read."""
     out: list[dict[str, Any]] = []
     for message in talk:
         if isinstance(message, messages.AIMessage):
+            out += _at_the_provider(message)
             out += [{"event": "tool_call", "tool": call["name"], "args": call["args"], "id": call["id"]} for call in message.tool_calls]
         elif isinstance(message, messages.ToolMessage):
             refused = message.additional_kwargs.get(MARK)
@@ -41,10 +56,15 @@ def events(talk: Sequence[Any]) -> list[dict[str, Any]]:
         elif isinstance(message, messages.SystemMessage):
             out.append({"event": "system", "content": text_of(message.content)})
         elif isinstance(message, messages.HumanMessage) and not message.name and not message.additional_kwargs.get("lc_source"):
-            out.append({"event": "user", "content": text_of(message.content)})
+            said, rest = typed(message.content)
+            out += [{"event": "attachment", "content": text_of([part])} for part in rest]
+            if said or not rest:
+                out.append({"event": "user", "content": "\n".join(said)})
         else:
             source = message.name or message.additional_kwargs.get("lc_source") or message.type
-            out.append({"event": "observe", "source": source, "content": text_of(message.content)})
+            # A name on a message does not make it the word of the user or of the developer.
+            out.append({"event": "observe", "source": message.type if source in ("user", "system") else source,
+                        "content": text_of(message.content)})
     return out
 
 
@@ -104,7 +124,7 @@ def flow_middleware(policy: Policy | dict[str, Any] | str | Path, *, system: str
             return None
         flow = Flow(rules, session=_thread(), log_file=log_file, log_values=log_values)
         flow._log_file = None  # LangGraph runs this once before the answers and once after them: written at the end, it stands there once
-        replay({"system": system, "events": events(talk[:last])}, flow=flow, check_calls=False)
+        replay({"system": system, "events": [*events(talk[:last]), *_at_the_provider(talk[last])]}, flow=flow, check_calls=False)
         return _review(flow, talk[last], log_file)
 
     return middleware.after_model(decide, name="FlowMiddleware")

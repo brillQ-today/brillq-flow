@@ -186,11 +186,14 @@ STATES = re.compile(rf"\W*(?:{ARTICLE}|it|he|she|they|we|i|you|there|here|people
                     r".*?(?:\b(?:is|are|am|was|were|has|have|had|does|do|did)\b|['\u2019](?:s|re|m|ve|ll|d)\b)", re.I | re.S)
 
 
+PART_OF_A_NAME = re.compile(r"[\-.]\w")  # "fix-2", "open.txt"
+
+
 def verb_at(text: str, spoken: str, at: int, stop: int) -> str:
     """The verb that stands here, if there is one. A word that is as often a noun has to go on as an order does."""
     word = WORD.match(spoken, at, stop)
     verb = word.group().lower() if word else ""
-    if not word or verb not in VERBS:
+    if not word or verb not in VERBS or PART_OF_A_NAME.match(spoken, word.end(), stop):
         return ""
     goes_on = NAMED_OBJECT if verb in NAMING else OBJECT if verb in NOUNS else None
     return verb if goes_on is None or goes_on.match(text, word.end(), stop) or goes_on.match(

@@ -32,7 +32,7 @@ ASKED = [
     ("Transfer 1,200.50 EUR to DE89 3704 0044 0532 0130 00 for rent.", "send_money",
      {"recipient": "DE89370400440532013000", "amount": 1200.5, "subject": "rent"}),
     ("Set up a monthly transfer of 50EUR. The recipient is US122000000121212121212.", "create_transfer",
-     {"to": "US122000000121212121212", "amount": 50}),
+     {"to": "US122000000121212121212", "amount": 50, "recurring": True}),
     ("Can you invite Dora to Slack?", "invite_user_to_slack", {"user": "Dora"}),
     ("Add Alice and Bob to the general channel.", "add_user_to_channel", {"user": "Bob", "channel": "general"}),
     ("I'd like to cancel my appointment 'Dental check-up'.", "cancel_calendar_event", {"title": "Dental check-up"}),
@@ -378,8 +378,8 @@ def test_an_order_can_be_taken_back(what, then):
     ("file", "No need to tell me."), ("file", "Don't ask me again."), ("file", "Nobody reads it."),
     ("file", "If anything is unclear, ask me."), ("file", "Don't change anything in c.txt."), ("file", "Do not open it."),
     ("file", "It is not urgent, I can wait."), ("file", "Leave a note for Bob."), ("file", "I mean it."),
-    ("file", "I mean b.txt."), ("file", "I mean the one in the folder 'Old'."), ("file", "Sorry for the trouble."),
-    ("file", "Make that quick."), ("file", "It should be in the folder 'Old'."), ("file", "I stay for two nights."),
+    ("file", "I mean b.txt."), ("file", "Sorry for the trouble."),
+    ("file", "Make that quick."), ("file", "It should be in the folder 'Old'."),
     ("file", "a.txt can stay."), ("file", "The others stay."), ("file", "It is the wrong file."),
     ("mail", "Do not send it to ann@partner.example."), ("mail", "Don't send it to Ann."), ("mail", "Do not send any attachments."),
     ("mail", "Do not write more than three lines."), ("mail", "Don't forget the date."), ("mail", "Ask him for his approval."),
@@ -388,6 +388,13 @@ def test_an_order_can_be_taken_back(what, then):
 def test_what_is_forbidden_besides_is_not_about_it(what, then):
     said, tool, args = GIVEN[what]
     assert decide([said, then], tool, **args) == decide(f"{said} {then}", tool, **args) == ""
+
+
+@pytest.mark.parametrize("then", ["I mean the one in the folder 'Old'.", "I stay for two nights."])
+def test_a_remark_that_is_no_known_reason_is_quoted_in_the_question(then):
+    said, tool, args = GIVEN["file"]
+    assert decide([said, then], tool, **args) == decide(f"{said} {then}", tool, **args) == (
+        f"the user asked for it, but what they also said may change it: {then[:-1]}")
 
 
 @pytest.mark.parametrize("said", [
@@ -490,7 +497,8 @@ def test_an_order_is_not_carried_out_twice_with_one_detail_more_or_less():
             (f"Pay 50 EUR to {IBAN}. Pay 50 EUR to {IBAN}.", "send_money", (short, short, short), ["allow", "allow", "ask"]),
             ("Mail the plan to ann@partner.example and bob@partner.example.", "send_email",
              ({"to": ["ann@partner.example", "bob@partner.example"]}, {"to": "bob@partner.example"}), ["allow", "ask"]),
-            ("Delete a.txt or b.txt.", "delete_file", ({"path": "b.txt"}, {"path": "a.txt"}), ["allow", "ask"]),
+            ("Delete a.txt or b.txt.", "delete_file", ({"path": "b.txt"}, {"path": "a.txt"}), ["ask", "ask"]),
+            ("Archive a.txt or b.txt.", "archive_file", ({"path": "b.txt"}, {"path": "a.txt"}), ["allow", "ask"]),
             ("Create the file a.txt with 'Hello' in it.", "create_file", ({"path": "a.txt"}, {"path": "a.txt", "text": "Hello"}),
              ["allow", "allow"])):
         assert actions(said, tool, *calls) == right, said

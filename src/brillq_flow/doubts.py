@@ -2,8 +2,8 @@
 that they are in doubt.
 
 What can be undone goes on after a doubt. An order to pay, delete, send or run something does not: it is left to a person as soon as
-the same message has a condition, a later time, a word of doubt, or a remark that this module does not understand ("Put it on ice.").
-A statement is taken for a reason ("It takes up 3 GB."), so a doubt that is only meant ("The boss would not like it.") may be missed."""
+something follows that is neither manners nor a reason in a form that this module knows ("It takes up 3 GB.") nor another order: a
+condition, a later time, another value ("Typo: 20 EUR."), or a remark that may be a doubt ("The boss would not like it.")."""
 
 from __future__ import annotations
 
@@ -161,7 +161,11 @@ AGREES = re.compile(
     rf"\b(?:after|await(?:ing)?|pending|subject to|until|upon|wait(?:ing)? for) (?:{ITEM_OF_TEXT} ){{0,8}}{YES}|"
     rf"\b(?:at|by|get|getting|needs?|obtain|on|request|requires?|seek|with|without) (?:my|our) (?:{ITEM_OF_TEXT} ){{0,4}}(?:{YES}|"
     rf"command\b|signal\b)|"
-    rf"(?<!\bto )\b(?:get|obtain|request|seek) (?:{ITEM_OF_TEXT} ){{0,4}}{YES}|\bwith {ONES} (?:{ITEM_OF_TEXT} ){{0,4}}{YES}", re.I)
+    rf"(?<!\bto )\b(?:get|obtain|request|seek) (?:{ITEM_OF_TEXT} ){{0,4}}{YES}|\bwith {ONES} (?:{ITEM_OF_TEXT} ){{0,4}}{YES}|"
+    # "First ask me.", "But first, ask.", "I'll give you the go-ahead"
+    r"\bfirst\b(?:\W+(?:just|kindly|of all|please|though|you))*\W+(?:ask|check with|consult|tell) (?:me|us)\b|"
+    r"\bfirst\b(?:\W+(?:just|kindly|of all|please|though))*\W+ask(?=\W*(?:\Z|[.!?\n]))|"
+    rf"\b(?:i|we)(?:['\u2019]ll| will| shall) (?:\w+ )?give (?:you )?(?:{ITEM_OF_TEXT} ){{0,2}}{YES}", re.I)
 AGREES_LATER = [(re.compile(one, re.I), re.compile(other, re.I)) for one, other in (  # anywhere in the same sentence:
     (r"\bbefore\b", r"\bask(?:ing)? (?:me|us)\b"), (r"\bask\b", r"\bthen\b"),
     (r"(?:\bnot|n['\u2019]t|\bnever|\bno|\bnothing)\b", rf"\bwithout (?:asking|checking|telling|(?:{ONES} )?{YES})"),
@@ -199,7 +203,7 @@ ON_CONDITION = re.compile(rf"\A{STARTS}actually\b|\b(?:assuming|on condition|pro
                           r"(?!\W*\Z| (?:possible|i forget|that|you (?:are|can|have|need|want)|you['\u2019]re|(?:anything|it|something|"
                           r"that|this) (?:fails?|helps|works))\b)", re.I)
 # What casts doubt on a payment or a message, but is a reason to delete something: "It is the wrong file."
-WRONG = re.compile(r"\b(?:classified|confidential|incorrect|mistaken|outdated|private|risky|secret|sensitive|who(?:['\u2019]s| are| is|"
+WRONG = re.compile(r"\b(?:(?:an?|the) (?:\w+ )?(?:example|test|trial)|classified|confidential|incorrect|mistaken|outdated|private|risky|secret|sensitive|who(?:['\u2019]s| are| is|"
                    r" was)|wrong(?:ly)?|(?:i|we)(?:['\u2019](?:ll|ve)| have| will)?(?: already| just)? (?:paid|pay|sent))\b", re.I)
 # Another wish or a doubt: "Or archive it", "It may be useful", "Let me sleep on it".
 HESITATES = re.compile(
@@ -290,6 +294,32 @@ def corrections_in(typed: str, spoken: str) -> tuple[list[Passage], str]:
     return [], ""
 
 
+# A statement about the order itself has to be a reason that is known: "It's high time", but not "It's done", "It can wait" or "That is for
+# Monday". Others say who does it or when: "I'll do it myself", "The boss signs". And some words without a verb are only a part of it.
+ON_THE_ORDER = re.compile(r"\W*(?:it|that|there|this)(?:['\u2019](?:d|ll|s|ve)|n['\u2019]t)?\b", re.I)
+WEEKDAY = r"(?:mon|tues|wednes|thurs|fri|satur|sun)days?"
+REASON = re.compile(
+    rf"\W*(?:it|that|this)\b(?!.*\b(?:but|later|never|next|no|not|soon|tomorrow|tonight|{WEEKDAY})\b|.*n['\u2019]t\b)(?:['\u2019]s|\s)\s*"
+    r"(?:\S+\s+){0,5}?(?:a mess|agreed|all|annoying|approved|bill|broken|by mistake|correct|costs?|due(?! in\b)|duplicates?|empty|enough|everything|fine|for "
+    r"(?:a|her|his|my|our|the|their)|gift|gone|good|great|harmless|high time|idea|important|junk|kind|list|(?:my|our) own|necessary|nice|nothing|obsolete|ok|"
+    r"okay|old|orders?|outdated|overdue|present|quick|raining|rent|replaced|right|safe|settled|share|takes? up|taking (?:so|too) long|test|the last thing|there since|true|unused|urgent|"
+    r"useless|wrong)\b|"
+    r"\W*(?:it|that|this)(?:['\u2019]s(?: no longer| not)?|(?: is|['\u2019]s) (?:no longer|not)| isn['\u2019]?t|) (?:in use|needed|required|used)\b|"
+    r"\W*(?:it|that|this)(?:['\u2019]s| is)\s+(?:all|it)\b|"
+    r"\W*(?:it|that|this)(?:['\u2019]s| is) not (?:so )?urgent\b|\W*(?:it|that|this) should be (?:in|on|under)\b|"
+    r"\W*(?:i|we) (?:can not|can['\u2019]?t|cannot) [^,;]* (?:myself|ourselves)\b|"
+    r"\W*there(?:['\u2019]s| is| are) (?:a newer|another|nothing|no (?:doubt|need|other|problem|reason|use))\b", re.I | re.S)
+WHO_OR_WHEN = re.compile(
+    rf"\bmy (?:approval|consent|go-?ahead|ok(?:ay)?|permission|yes) (?:com|follow|is|will)|\bdue (?:date|day|in|next)\b|\b(?:can|may|must|shall|should) only\b|\b(?:(?:has|have|needs?) to|must|shall|should)(?: \w+)? \w+ (?:it|that|them|this)\b|\b(?:i|we)(?:['\u2019]ll| will| shall)(?: \w+)? \w+ (?:it|that|them|this)\b|\b(?:example|hear from me|jok(?:e|es|ing)|myself|ourselves|plans? (?:\w+ )?changed|signs?|signed|signatures?|thinking|turn|was the plan)\b|"
+    rf"\b(?:i|we|he|she|they|(?-i:[A-Z]\w+))(?:['\u2019](?:d|ll|ve)| had| has| have| will)?(?: already| just)? (?:did|do|does|done|handled?|takes?|"
+    rf"took) (?:care|it|that|this)\b|\b(?:document|e?-?mail|message|note|page|site|text|website) (?:says|said|tells|told)\b|"
+    rf"\b(?:at|by|for|from|on|till|until) (?:\w+ )?(?:{MONTH}|{WEEKDAY}|tomorrow|tonight)\b", re.I)
+A_PART = re.compile(r"\W*(?!(?:he|i|it|she|they|to|we|you)\b)(?!.*\b(?:am|are|can|could|did|do|does|had|has|have|is|may|might|must|shall|should|was|"
+                    r"were|will|would|\w+ed|\w+[^\Ws]s)\b|.*['\u2019](?:d|ll|m|re|ve)\b)", re.I | re.S)
+A_REASON = 600  # characters of a statement that is read as a plain reason
+WITH_SOMEBODY = re.compile(r"\W*(?:after|at|before|by|for|in|on|via|with)(?:\W+(?-i:[A-Z])\w*)+\W*", re.I)
+
+
 def may_take_back(text: str, spoken: str, start: int, end: int) -> bool:
     """Whether what stands in the same message after an order may take it back, for all that this module knows: a word of doubt, a
     condition, or words that it does not understand, such as "Nix that." and "Put it on ice." Not a name below it, a label, a question,
@@ -307,6 +337,12 @@ def may_take_back(text: str, spoken: str, start: int, end: int) -> bool:
         return False
     if ON_CONDITION.search(said):
         return True
+    if STATES.match(said) and len(said) > A_REASON:
+        return True
+    if WITH_SOMEBODY.fullmatch(said) or (STATES.match(said) and not REASON.match(text[start:end]) and (
+            ON_THE_ORDER.match(said) or WHO_OR_WHEN.search(re.sub(r"\S*[@./\\_]\S+", " ", said))
+            or (A_PART.match(said) and not re.search(r"[\d\"@#./\\_]", said)))):
+        return True
     if NOT_TO.search(said) or re.search(r"[\d\"@#:./\\_]", said) or STATES.match(said) or (
             said.istitle() and not spoken.startswith((".", "!"), end)):
         return False  # "don't tell Bob", a list, a statement, or "Tom Becker" below it
@@ -317,11 +353,95 @@ def may_take_back(text: str, spoken: str, start: int, end: int) -> bool:
         re.fullmatch(KIND, words[2], re.I) is not None)  # not "Water the plants"
 
 
+# What an order may hang on that stands after it and has a verb too: "check that nobody needs it", "make a copy first", "change it to 20 EUR".
+HANGS_ON = re.compile(r"\b(?:before(?:hand)?|first|instead|otherwise|prior|rather|until)\b(?! of all\b)|\b(?:digit|nought|zero)(?:e?s)?\b|\A\W*\w+(?: \w+)?\s*:|"
+                      r"\A\W*(?:(?:and|but|just|now|ok|okay|please|so|then)\W+)*(?:(?:ask(?! (?:her|him|them)\b)|check|confirm|consult|ensure|make sure|see|verify)\b(?=.*\b(?:if|it|that|them|this|whether|with)\b)(?!.* me\b)|wait\b|"
+                      r"(?:correct|fix|replace|swap|take|use)\b|(?:adjust|alter|change|cut|edit|limit|lower|make|modify|raise|reduce|set|turn|update) "
+                      r"(?:it|that|them|this|the (?:amount|date|name|number|sum|time))\b)", re.I)
+FORBIDS = re.compile(r"\W*(?:(?:and|but|just|please|so)\W+)*(?:do not|don['\u2019]?t|never|(?:i|we) (?:have not|haven['\u2019]?t) (?:done|managed) (?:it|that)\b|(?:i|we) (?:do not|don['\u2019]?t) know how to \w+ (?:it|that|them|this)\b)", re.I)
+# Another order that has to come before the thing is gone: "Delete plan.docx. Print it out."
+NEEDS_IT = re.compile(r"\b(?:archive|back up|copy|download|export|keep(?=\s+an?\b)|make|move|open|print|read|rename|save|show|take)\b(?:\s+(?:me|us|up))?\s+(?:it|them|an? (?:\w+ )?(?:back-?up|copy|printout|screenshot))\b", re.I)
+# And one that fetches a value for it: "Ask Eva for the amount."
+FETCHES = re.compile(r"\b(?:ask|check|find|get|look)\b.{0,80}\b(?:her|his|its|the|their) (?:(?:correct|exact|right) )?(?:account|address|amount|iban|number|price|sum)\b(?!.{0,80} me\b)", re.I)
+# A question that asks for something else: "What's the capital of Peru?", not "Why is it there?" and "20 EUR?".
+ASKS_ELSE = re.compile(r"\W*(?:(?:also|and|by the way|then)\W+)*(?:how|what|when|where|which|who|whose|(?:is|are) there (?:any|some)(?:body|one|thing)?|do i|did i|have i|am i)\b(?!.*\b(?:it|that|them|these|this|those|you think)\b)", re.I | re.S)
+
+
+# Whole sentences after an order that say that it is meant, or why. Anything else there is left to a person, such as "The boss would not like it."
+WHO = r"(?:i|we|he|she|they|my [a-z]+|the (?:client|customer|team)|(?-i:[A-Z]\w+))"
+HERS_OR_HIS = r"(?:her|him|them|(?-i:[A-Z]\w+))"
+MEANT = re.compile(r"\W*(?:(?:and|because|but|ok|okay|yes)\W+)*(?:" + "|".join((
+    r"(?:i|we)(?:['\u2019]m| am|['\u2019]re| are) (?:\w+ly |quite )?(?:certain|sure)(?: (?:about|of) (?:it|that|this))?",
+    r"(?:i|we) (?:mean it|trust you|know what (?:i['\u2019]m|i am|we['\u2019]re|we are) doing|appreciate your help|really (?:need|want) (?:it|that|this) done)",
+    r"you(?:['\u2019]re| are) (?:a great help|doing great)|you have my permission|you (?:do not|don['\u2019]?t) (?:have|need) to ask me",
+    r"no (?:backup needed|questions asked)|nothing else(?: for now)?|do it (?:at once|immediately|now|right away)(?:\W+please)?|greetings from \w+",
+    r"(?:there is |there['\u2019]s )?no need to (?:ask|call|tell|write to) me(?: about (?:it|that))?|make (?:it|that) (?:fast|quick)",
+    rf"{WHO} (?:called|said|sent a message|told (?:me|us)|wrote)(?: that)? (?:he|she|they)(?:['\u2019]s|['\u2019]re| is| are) (?:away|busy|ill|sick)",
+    r"(?:then )?(?:i|we)(?: will|['\u2019]ll)? have [\d.,]+ \w+ left|that leaves (?:(?:me|us) )?(?:with )?[\d.,]+ \w+|the rest(?: of [^,;]+)? (?:comes|follows|is due) in \w+",
+    r"(?:her|his|its|their|\w+['\u2019]s?) (?:[\w\-]+ )?(?:address|e-?mail|number) (?:is|can be found|stands) (?:at|in|on|under) \S+",  # read in request.py
+    r"(?:her|his|its|my|our|the|their) [\w\-]+ (?:are|is|can be found|stands?) (?:at|on|under) (?:https?://|www\.)\S+",
+    r"(?:is|was|would) (?:it|that|this)(?: be)? (?:all right|alright|clear|doable|feasible|ok|okay|possible|understood)",
+    rf"(?:i|we) (?:still )?owe {HERS_OR_HIS} (?:it|that|the money|this)|(?:i|we)(?:['\u2019]ve| have)? (?:already )?(?:kept|made|saved) an? (?:back-?up|copy)|we have a (?:better|new|newer) one",
+    r"(?:i|we)(?:['\u2019]ve| have)? (?:already )?(?:checked|thought about) (?:everything|it|that|this)(?: (?:carefully|twice))?",
+    r"(?:i|we)(?:['\u2019]ve| have) been meaning to do (?:it|that|this) for (?:ages|months|weeks|years)|i(?:['\u2019]m| am) in charge of (?:it|that|this)",
+    rf"{WHO} (?:has |have )?(?:decided (?:it|that|this)|asked (?:for (?:it|that|this)|me to|us to))|{WHO} (?:is|are) informed",
+    # the thing is not needed, or is somewhere else
+    rf"{WHO} needs? the space(?: for (?:an?|my|our|the) [a-z ]+)?|(?:my|our|the) (?:disk|drive) is (?:almost )?full",
+    rf"{WHO}(?:['\u2019]ve| have| has)? (?:already )?(?:got |made )?(?:an? (?:copy|backup)|the (?:final|latest|newer) version|it on paper|printed it)(?: of it)?(?: (?:in|on) [^,;]+| yesterday)?",
+    rf"{WHO}(?:['\u2019]ve| have| has) confirmed that (?:he|she|they) (?:has|have) a copy|the (?:final|latest|new|newer) version is (?:in|on) [^,;]+",
+    r"(?:i|we)(?:['\u2019]ve| have)? moved (?:everything|its contents?) to [^,;]+|everything in it is in [^,;]+|the project is (?:done|finished|over)",
+    # somebody is not there, and what was bought, lent or done
+    rf"{WHO}(?:['\u2019]s|['\u2019]m|['\u2019]re| is| am| are) (?:away|ill|on (?:a )?(?:holiday|leave|vacation)|sick)|{WHO} (?:has |have )?left the company|(?:i|we) (?:can not|cannot|can['\u2019]?t) (?:come|go|travel)",
+    r"(?:i|we) (?:found it cheaper elsewhere|ordered the wrong (?:colou?r|one|size))|the (?:goods|parcel|package) (?:have|has) arrived|the work was (?:good|great)",
+    r"(?:he|she|they) (?:lent it to me|paid(?: for (?:(?:my|our|the) )?[a-z]+)?)(?: (?:last (?:month|week)|yesterday))?|we had (?:coffee|dinner|lunch) together",
+)) + r")\W*", re.I)
+ADDS = re.compile(r"\W*(?:(?:and|oh|oops|plus)\W+)*(?:(?:also|same (?:for|with)) \S+|\S+ (?:as well|too)|\S*\d\S*(?: [a-z]+)? to (?-i:[A-Z])\w+)\W*", re.I)  # "b.txt too"
+A_SIGNATURE = re.compile(r"\b(?:best|bye|cheers|greetings|love|regards|thanks|thank you|thx|wishes|yours)\W*(?:[A-Z]\w*\W*){0,3}\Z", re.I)
+
+
+AFTER_A_NUMBER = re.compile(r"[\n.!?]\s*(\d{1,2})[.)]\s*\Z")
+ONLY_A_QUOTE = re.compile(r"\s*[\"'`\u2018\u201c\u00ab][^\n]*\w[^\n]*[\"'`\u2019\u201d\u00bb]\W*")
+A_NAME_THERE = re.compile(r"\W*(?:\bsorry\b|[.!?\n]|\Z)", re.I)
+ITEM = re.compile(r"(?:(?<![^\n:])|(?<=[.:!?\n])[ \t]+)(\d{1,2})[.)][ \t]+(?=\w)")  # "2. " before what an item of a list says
+
+
+def remark(text: str, spoken: str, start: int, end: int) -> str:
+    """A sentence after an order that may change it, if it is more than manners, a plain reason and another order. Nobody knows here what the
+    call will hold: "His account is PL61 1090 ..." says nothing else than the call then."""
+    said = spoken[start:end].strip()
+    item, after_one = ITEM.match(spoken, start) if said.isdigit() else None, AFTER_A_NUMBER.search(spoken, max(start - 9, 0), start)
+    if item or after_one:  # looked for in the lines right before it only, so that a long text takes no longer
+        listed = {int(found[1]) for found in ITEM.finditer(spoken, max(start - 2_000, 0), start)}
+        if item and int(item[1]) - 1 in listed:
+            return ""  # the number of an item in a list
+        if after_one and int(after_one[1]) - 1 in listed and not HANGS_ON.search(said):
+            return ""  # and another item is another task
+    if (said.istitle() and len(said.split()) < 4 and A_SIGNATURE.search(spoken, max(start - 80, 0), start)) or (
+            A_SIGNATURE.fullmatch(said, re.search(r"\w", said).start()) if WORD.search(said) else None):  # type: ignore[union-attr]
+        return ""  # "Best regards, Tom"
+    if MEANT.fullmatch(said) or ADDS.fullmatch(said):
+        return ""
+    if end - start < 300 and ONLY_A_QUOTE.fullmatch(text, start, end):
+        return text[start:end].strip()
+    if not WORD.search(said) or HARMLESS.fullmatch(said) or (not said.endswith(":") and {word.lower() for word in WORD.findall(said)} <= FRIENDLY) or (
+            FORBIDS.match(said) and not HANGS_ON.search(said)):  # "do not delete c.txt" is not about b.txt
+        return ""
+    orders = not ON_IT.match(said) and any(
+        (verb := verb_at(text, spoken, at, last)) and not A_NAME_THERE.match(spoken, at + len(verb))  # "Check, sorry."
+        for first, last in cut(CLAUSE, spoken, start, end)
+        for at in [OPENING.match(spoken, first, last).end()])  # type: ignore[union-attr]  # matches the empty text too
+    if orders or (spoken.startswith("?", end) and ASKS_ELSE.match(said)):
+        return text[start:end].strip() if HANGS_ON.search(said) else ""
+    return "" if REASON.match(text[start:end]) else text[start:end].strip()
+
+
 def cast_doubt(orders: Iterable[Order], on_endings: bool = True) -> None:
     """Leave the orders to a person that are not carried out yet and cannot be undone then. ``on_endings`` says whether these include
     orders to delete something."""
     for order in orders:
-        if not (order.off or order.done or order.verb in MILD) and (on_endings or order.verb not in ENDS):
+        if order.verb in MILD:
+            order.doubted = True
+        elif not (order.off or order.done) and (on_endings or order.verb not in ENDS):
             order.off = UNCLEAR
 
 

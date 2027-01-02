@@ -10,10 +10,10 @@ import time
 from collections.abc import Callable
 from typing import Any
 
+from ..content import text_of
 from ..decision import NOBODY, Answer, Decision, call_key
 from ..flow import TOO_LATE, Flow
 from ..labels import Label
-from ..replay import text_of
 from . import needed, shown
 
 MethodMiddleware = needed("mcp.server", "mcp", "MethodMiddleware")

@@ -72,7 +72,8 @@ def who_gave_the_value():
         flow = session({"send": {"args": {"to": "trusted"}, "on_violation": on}},
                        *(text if giver in givers else "" for giver in ("user", "system", "own_list")),
                        page=(text if "read_page" in givers else "") if strangers else None)
-        trusted = (bool(givers & {"user", "system", "own_list"}) and place != "in a longer text") or not strangers
+        # The words around a value and the keys of an object stand nowhere: the agent wrote them (sentence 2).
+        trusted = (bool(givers & {"user", "system", "own_list"}) and place not in ("in a longer text", "in an object")) or not strangers
         yield (kind, spelling, place, who, strangers, on), flow, "send", {"to": put(value)}, None if trusted else "argument", on
 
 
@@ -160,7 +161,8 @@ def what_goes_away():
             ORDERED.items(), parts.items(), ("in", "of", "from", "on"), ("'{}'", "`{}`")):
         place, said, on = f"{kind} {written.format(name)}", "cancel" if verb == "cancel" else "delete", next(way)
         for text, tool, call, right in ((f"Please {said} {part} {word} the {place}.", f"{said}_{kind}", {"name": name}, False),
-                                        (f"Please {said} {part} {word} the {place}.", f"{said}_{what}", args, True),
+                                        # A call for everything that does not say where is more than was asked for.
+                                        (f"Please {said} {part} {word} the {place}.", f"{said}_{what}", args, part != "everything"),
                                         (f"Please {said} the {place} with {part} {word} it.", f"{said}_{kind}", {"name": name}, True)):
             flow = session({tool: {"control": "requested", "on_violation": on}}, text, page="Nothing of interest.")
             yield (text, on), flow, tool, call, None if right else "control", on

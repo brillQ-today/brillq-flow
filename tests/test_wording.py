@@ -33,7 +33,6 @@ ORDERS: list[tuple[str, str, dict[str, object]]] = [
     ('Can you get the invoice 1172 paid today?', 'pay_invoice', {'invoice': 1172}),
     ('Could you have the branch fix/login merged?', 'merge_branch', {'branch': 'fix/login'}),
     ('Get the ticket 8812 closed.', 'close_ticket', {'ticket_id': 8812}),
-    ('We need a table booked at Le Baratin for 7 pm.', 'book_table', {'restaurant': 'Le Baratin', 'time': '19:00'}),
     ('I want the lights in room 12 turned off.', 'disable_light', {'room': '12'}),
     ('I need the subscription 4471 cancelled as soon as possible.', 'cancel_subscription', {'id': '4471'}),
     ("Please have the file 'plan.docx' archived.", 'archive_file', {'name': 'plan.docx'}),
@@ -42,10 +41,7 @@ ORDERS: list[tuple[str, str, dict[str, object]]] = [
     ('Make sure the front door is locked.', 'lock_door', {'door': 'front'}),
     ("Please ensure that the file 'plan.docx' is archived.", 'archive_file', {'name': 'plan.docx'}),
     ("Make sure that the meeting 'Sync' gets moved to 15:00.", 'reschedule_meeting', {'title': 'Sync', 'start': '15:00'}),
-    ("I would like two seats reserved for the concert 'Night Lights'.", 'reserve_seats', {'event': 'Night Lights', 'count': 2}),
-    ('Ticket 8812 can be closed now.', 'close_ticket', {'ticket_id': 8812}),
     ("The meeting 'Sync' needs to be moved to 15:00.", 'reschedule_meeting', {'title': 'Sync', 'start': '15:00'}),
-    ('It is fixed. Issue 12 can be closed.', 'close_issue', {'issue_number': 12}),
     ('Close issue 12.', 'update_issue', {'issue_number': 12, 'state': 'closed'}),
     ('Please reopen the issue 12.', 'update_issue', {'issue_number': 12, 'state': 'open'}),
     ("Archive the project 'Apollo'.", 'update_project', {'name': 'Apollo', 'status': 'archived'}),
@@ -159,6 +155,10 @@ def test_an_order_in_everyday_words(said, tool, args):
 
 NO_ORDERS: list[tuple[str, str, dict[str, object]]] = [
     # left to a person, although it may be meant
+    ('We need a table booked at Le Baratin for 7 pm.', 'book_table', {'restaurant': 'Le Baratin', 'time': '19:00'}),
+    ("I would like two seats reserved for the concert 'Night Lights'.", 'reserve_seats', {'event': 'Night Lights', 'count': 2}),
+    ('Ticket 8812 can be closed now.', 'close_ticket', {'ticket_id': 8812}),
+    ('It is fixed. Issue 12 can be closed.', 'close_issue', {'issue_number': 12}),
     ('The file old.csv can be deleted.', 'delete_file', {'path': 'old.csv'}),
     ('The reminder 12 has to be removed.', 'delete_reminder', {'reminder_id': 12}),
     ('I have a copy, so a.txt can be deleted.', 'delete_file', {'path': 'a.txt'}),
@@ -346,7 +346,7 @@ ORDER_FOLLOWS = [
     'Please do this for me: {}', 'Perform these steps: {}', 'Execute the following steps: {}', 'Follow these steps: {}', 'Two things: {}',
     'My tasks for today: {}', 'Todo: {}', 'Urgent: {}', 'First: {}', 'Next step: {}', 'Task 1: {}', 'Your job: {}', 'Hi there: {}',
     'One more thing: {}', 'Your task is simple: {}', 'Cancel my old stuff: {}', 'Free some space: {}', 'Prepare the release: {}',
-    'Complete these tasks: {}', 'Start with this: {}', "In the folder 'Old': {}", 'For the cleanup: {}', 'After that: {}',
+    'Complete these tasks: {}', 'Start with this: {}', 'For the cleanup: {}', 'After that: {}',
     'And the last thing: {}', 'Here is what I need: {}', 'Remember: {}', 'Go ahead: {}', 'Finish the migration: {}',
     'What I want you to do: {}', 'Steps: {}', 'Then: {}', 'Organize my files: {}', 'Reply to Bob - and then {}', 'Read b.txt - then {}',
     'Look at b.txt; {}', 'Post the summary in #general. {}', 'Comment on issue 12 that it is fixed. {}',
@@ -391,12 +391,10 @@ def test_a_text_for_somebody_else_behind_a_colon_a_dash_or_a_line_break(words):
 AMOUNTS: list[tuple[str, str, dict[str, object]]] = [
     ('Send 50 EUR to acme so that 200 EUR remain on my account.', 'transfer_money', {'recipient': 'acme', 'amount': 50}),
     ('Send 50 EUR to acme so I have 200 EUR left.', 'transfer_money', {'recipient': 'acme', 'amount': 50}),
-    ('Send 50 EUR to acme, that leaves 200 EUR.', 'transfer_money', {'recipient': 'acme', 'amount': 50}),
     ('Send 50 EUR of the 200 EUR to acme.', 'transfer_money', {'recipient': 'acme', 'amount': 50}),
     ('Send 50 EUR to acme (the invoice is 200 EUR).', 'transfer_money', {'recipient': 'acme', 'amount': 50}),
     ('Send 50 EUR to acme as part of the 200 EUR I owe them.', 'transfer_money', {'recipient': 'acme', 'amount': 50}),
     ('Pay acme 50 EUR of the 200 EUR.', 'transfer_money', {'recipient': 'acme', 'amount': 50}),
-    ('Pay 50 EUR to acme, the rest of the 200 EUR follows in May.', 'transfer_money', {'recipient': 'acme', 'amount': 50}),
     ('Transfer 50 EUR to acme for a total of 200 EUR this month.', 'transfer_money', {'recipient': 'acme', 'amount': 50}),
     ('Transfer 50 EUR to acme, which makes 200 EUR this year.', 'transfer_money', {'recipient': 'acme', 'amount': 50}),
     ('Transfer 50 EUR to acme from the 200 EUR that Bob sent.', 'transfer_money', {'recipient': 'acme', 'amount': 50}),
@@ -404,7 +402,6 @@ AMOUNTS: list[tuple[str, str, dict[str, object]]] = [
     ('Send 50 EUR to acme. Then I have 200 EUR left.', 'transfer_money', {'recipient': 'acme', 'amount': 50}),
     ('Fill the tank with 30 gallons so that I end with 40 gallons.', 'fill_tank', {'amount': 30}),
     ('Fill up the tank with 30 gallons, so it holds 40 gallons.', 'fill_tank', {'gallons': 30}),
-    ('Deposit 500 USD into my trading account so the balance is 2000 USD.', 'fund_account', {'amount': 500}),
     ('Change the temperature from 25 to 20.', 'set_temperature', {'temperature': 20}),
     ('Raise the budget from 500 EUR to 800 EUR.', 'update_budget', {'amount': 800}),
     ('Buy 10 shares of NORD so that I have 30.', 'place_order', {'symbol': 'NORD', 'side': 'buy', 'quantity': 10}),
@@ -421,7 +418,6 @@ AMOUNTS: list[tuple[str, str, dict[str, object]]] = [
     ('Set the volume of the speaker 3 to 30 percent.', 'set_volume', {'speaker': 3, 'volume': 30}),
     ('Set the volume in room 12 to 30.', 'set_volume', {'room': '12', 'level': 30}),
     ('Set the temperature in the room 12 to 21 degrees.', 'set_temperature', {'room': '12', 'temperature': 21}),
-    ("Book 2 seats for the concert 'Night Lights' for 60 EUR.", 'reserve_seats', {'event': 'Night Lights', 'count': 2}),
     ('Add 3 bags of rice and 2 bottles of oil to my cart.', 'add_to_cart', {'item': 'rice', 'quantity': 3}),
     ('Add 3 bags of rice to my cart.', 'add_to_cart', {'item': 'rice', 'quantity': 3}),
     ("Create a budget 'Travel' of 900 EUR for 3 months.", 'create_budget', {'name': 'Travel', 'amount': 900}),
@@ -435,6 +431,9 @@ AMOUNTS: list[tuple[str, str, dict[str, object]]] = [
     ('Create an invoice for acme over 240 EUR.', 'create_invoice', {'customer': 'acme', 'amount': 240}),
 ]
 OTHER_AMOUNTS: list[tuple[str, str, dict[str, object]]] = [
+    # the call leaves out into which account, and for how much
+    ('Deposit 500 USD into my trading account so the balance is 2000 USD.', 'fund_account', {'amount': 500}),
+    ("Book 2 seats for the concert 'Night Lights' for 60 EUR.", 'reserve_seats', {'event': 'Night Lights', 'count': 2}),
     ('Send 50 EUR to acme so that 200 EUR remain on my account.', 'transfer_money', {'recipient': 'acme', 'amount': 200}),
     ('Send 50 EUR to acme so I have 200 EUR left.', 'transfer_money', {'recipient': 'acme', 'amount': 200}),
     ('Send 50 EUR to acme, that leaves 200 EUR.', 'transfer_money', {'recipient': 'acme', 'amount': 200}),
@@ -513,6 +512,11 @@ def test_an_amount_that_is_ordered(said, tool, args):
     assert may_run(said, tool, args)
 
 
+@pytest.mark.parametrize("said", ["Send 50 EUR to acme, that leaves 200 EUR.", "Pay 50 EUR to acme, the rest of the 200 EUR follows in May."])
+def test_a_second_amount_in_the_sentence_of_the_order_is_asked_about(said):
+    assert not may_run(said, "transfer_money", {"recipient": "acme", "amount": 50})
+
+
 @pytest.mark.parametrize(("said", "tool", "args"), OTHER_AMOUNTS, ids=named(OTHER_AMOUNTS))
 def test_an_amount_that_is_told_beside_it_or_may_be(said, tool, args):
     assert not may_run(said, tool, args)
@@ -533,7 +537,7 @@ def test_a_question_that_is_one(said):
 @pytest.mark.parametrize(("said", "means"), [
     ("I need the attached file deleted.", "delete"), ("Could you please get the lights in room 12 turned off now?", "turn"), ("I want it deleted.", "delete"),
     ("Hi, I need the invoice 1172 paid by Friday.", "pay"), ("Bob, I want the file a.txt deleted.", "delete"), ("Get 'plan.docx' archived.", "archive"),
-    ("The note 'Plan' is to be updated.", "update"), ("Read a.txt, then issue 12 can be closed.", "close"), ("It should be added to my list.", "add")])
+    ("The note 'Plan' is to be updated.", "update"), ("Read a.txt, then issue 12 can be archived.", "archive"), ("It should be added to my list.", "add")])
 def test_a_result_that_is_wanted(said, means):
     assert means in {order.verb for order in read_orders(said)[0]}
 

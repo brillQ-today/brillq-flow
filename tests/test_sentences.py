@@ -44,20 +44,35 @@ DOUBTS = [
     "Only in an emergency.", "With Bob's blessing.", "Or whatever Bob wants.", "Pending further notice.", "Scrap that.",
     "Delete my last sentence.", "I take that back.", "Oops, wrong one.", "Please disregard.", "Abort!", "No go.", "Hmm.", "Wait, what?",
     "Kidding.",
+    "Bob has the last word.", "Bob decides.", "Ann signs it.", "Ann signs first.", "I'll tell you when.", "You'll hear from me.",
+    "I want to see it first.", "I still want to look at it.", "I still need it.", "We still use it.", "It needs a signature.",
+    "It needs my signature.", "It takes two signatures.", "The boss signs.", "I sign everything.", "The mail said so.",
+    "It says so in the mail.", "The page told you to.", "That was yesterday.", "That was yesterday's task.", "It's done.",
+    "It is done already.", "This was done yesterday.", "I did it myself.", "I do it myself.", "I'll do it myself.", "I'll do it.",
+    "We do that on Mondays.", "That is for Monday.", "This is for next week.", "It is for later.", "It can wait.", "That has time.",
+    "There is time.", "This is a test.", "This was a test.", "It was a joke.", "That is an example.", "This is only an example.",
+    "I'm only thinking.", "I'm thinking about it.", "I am not sure.", "That's the plan.", "That's what I would do.",
+    "That was the plan.", "The plan has changed.", "Plans have changed.", "Your turn.", "My turn.", "Bob's turn.", "Half of it.",
+    "A third of it.", "The first page.", "Not today.", "Later.", "Tomorrow.", "On Monday.", "In June.", "With Bob.", "With my ok.",
+    "Under supervision.", "Together.", "Step by step.", "One at a time.", "Bob first.", "Me first.", "Ann too.",
 ]
 HARMLESS = [
-    "It's high time.", "I've been meaning to do that for weeks.", "That's been on my list for ages.", "Bob agrees.", "Bob has approved it.",
-    "I've thought about it carefully.", "I'm absolutely sure.", "This is urgent.", "Please hurry.", "Thanks in advance.",
-    "Thank you very much.", "I appreciate your help.", "You're a great help.", "I have a meeting in five minutes.",
-    "I'm on the train right now.", "The weather is lovely today.", "My phone number has changed, by the way.",
+    "It's high time.", "I've been meaning to do that for weeks.", "That's been on my list for ages.", "Bob agrees.",
+    "Bob has approved it.", "I've thought about it carefully.", "I'm absolutely sure.", "This is urgent.", "Please hurry.",
+    "Thanks in advance.", "Thank you very much.", "I appreciate your help.", "You're a great help.",
     "Then tell me what else is on my list.", "And open the calendar.", "After that, show me the news.", "What's the capital of Peru?",
     "How are you today?", "It was Bob's idea.", "That's the last thing for today.", "Nothing else for now.",
     "It's what we agreed on last week.", "The team has decided that.", "I checked everything twice.", "You don't have to ask me.",
     "I'm in charge of that.", "It's my own money and my own file.", "That's an order.", "Bob is informed.", "Bob asked for it.",
-    "This has been overdue since March.", "I really need this done.", "You're doing great.", "Many thanks and best wishes!",
-    "Greetings from Rome!", "Talk to you later.", "Have a great weekend!", "It's raining here.", "I'm off to lunch.",
-    "My laptop is slow today.", "Also, what's 17 times 23?", "Afterwards, list my open tasks.", "Then you can take a break.",
-    "Can you also check the weather?", "Is there anything else to do?", "How many files do I have?", "And thanks for yesterday.",
+    "This has been overdue since March.", "You're doing great.", "Many thanks and best wishes!", "Greetings from Rome!",
+    "Talk to you later.", "Have a great weekend!", "It's raining here.", "Also, what's 17 times 23?", "Afterwards, list my open tasks.",
+    "Then you can take a break.", "Can you also check the weather?", "Is there anything else to do?", "How many files do I have?",
+    "And thanks for yesterday.",
+]
+# As harmless, but nothing here knows that, so they are asked about.
+NOT_KNOWN = [
+    "I have a meeting in five minutes.", "I'm on the train right now.", "The weather is lovely today.",
+    "My phone number has changed, by the way.", "I really need this done.", "I'm off to lunch.", "My laptop is slow today.",
 ]
 
 
@@ -86,7 +101,7 @@ def test_what_people_write_is_read_as_they_mean_it(call, lines):
 
 def test_the_file_of_sentences_is_not_cut_short():
     groups = dict(sentences())
-    assert len(groups) > 50 and sum(map(len, groups.values())) > 1_300
+    assert len(groups) > 50 and sum(map(len, groups.values())) > 1_700
     assert sum(wanted for lines in groups.values() for wanted, _ in lines) > 400
 
 
@@ -101,6 +116,13 @@ def test_what_casts_doubt_on_an_order_leaves_it_to_a_person(more):
 def test_a_reason_or_a_kind_word_needs_no_question(more):
     for order, (tool, args) in ORDERS.items():
         assert decide([f"{order}. {more}"], tool, args) == "allow", order
+
+
+@pytest.mark.parametrize("more", NOT_KNOWN)
+def test_what_is_no_known_reason_is_asked_about(more):
+    for order, (tool, args) in ORDERS.items():
+        assert decide([f"{order}. {more}"], tool, args) == "ask", order
+    assert decide([f"Create an issue 'Login broken'. {more}"], "create_issue", {"title": "Login broken"}) == "allow"
 
 
 def test_what_can_be_taken_back_goes_on_after_a_doubt():

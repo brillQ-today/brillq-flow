@@ -15,10 +15,11 @@ from pathlib import Path
 from typing import Any
 from weakref import WeakKeyDictionary, WeakValueDictionary
 
+from ..content import text_of
 from ..decision import Decision
 from ..flow import Flow
 from ..policy import Policy
-from ..replay import args_of, replay, text_of
+from ..replay import args_of, replay
 from . import needed, shown
 
 agents = needed("agents", "openai-agents")
@@ -86,8 +87,11 @@ class FlowHooks(RunHooks):  # type: ignore[valid-type, misc]
         run.flow = self._flow(run.flow.session)
         replay({"system": run.system, "input": [*map(_read, run.items)]}, flow=run.flow, check_calls=False)
         output = [item if isinstance(item, dict) else item.model_dump() for item in response.output]
-        steps, _ = replay([item for item in output if item["type"] == "function_call" and item["name"] in self._tools], flow=run.flow)
-        run.made = {step.decision.call: step.decision for step in steps}
+        run.made = {}
+        for item in output:  # what ran at the provider in this turn was read before the calls that stand after it
+            mine = item.get("type") == "function_call" and item["name"] in self._tools
+            steps, _ = replay([{"role": "assistant"}, item], flow=run.flow, check_calls=mine)
+            run.made |= {step.decision.call: step.decision for step in steps}
         self._calls.update(dict.fromkeys(run.made, run))
 
     def _known(self, call: str, tool: str, args: Any) -> tuple[Flow, Decision, bool]:

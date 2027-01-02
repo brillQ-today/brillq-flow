@@ -21,6 +21,7 @@ from pathlib import Path
 from typing import Any
 
 from . import log as files
+from .content import ATTACHED, NOTE, text_in, typed
 from .decision import (
     DECIDES,
     NOBODY,
@@ -33,6 +34,7 @@ from .decision import (
     visible,
 )
 from .labels import Label, level_index, parse_label
+from .passage import days
 from .policy import Policy, level_ok
 from .provenance import (
     Observation,
@@ -177,8 +179,9 @@ class Flow:
 
     def observe(self, source: str, content: Any, label: Label | dict[str, Any] | str | None = None, *,
                 in_context: bool = True, args: dict[str, Any] | None = None) -> Observation:
-        default = self.policy.source_label(source) if source in self.policy.sources else self.policy.output_label(source)
-        label = default if label is None else parse_label(label, source, default)
+        if not isinstance(label, Label):
+            default = self.policy.source_label(source) if source in self.policy.sources else self._returned(source, args)
+            label = default if label is None else parse_label(label, source, default)
         if not label.trusted and not label.sources:
             label = Label(False, label.level, frozenset([source]))
         place = ", ".join(" ".join(to_text(value).split()) for value in (args or {}).values() if value not in (None, ""))
@@ -188,6 +191,8 @@ class Flow:
             self._context = self._context.join(label)
             self._in_view.append(observation)
         rule = self.policy.rule(source)
+        if label.trusted:
+            self._requests.days |= days(to_text(content))
         if source == "user" and label.trusted:
             self._requests.add(to_text(content))
             return observation
@@ -198,7 +203,19 @@ class Flow:
         return observation
 
     def user(self, text: Any) -> Observation:
-        return self.observe("user", text, self.policy.source_label("user"))
+        """Record a message of the user: its text, or its content blocks. Only what a person typed is the word of the user. A
+        document, a picture or a search result beside it is something that the agent read, and nobody vouches for it."""
+        said, rest = typed(text)
+        seen = [self._note(ATTACHED, text_in(part)) for part in rest]
+        if not rest or any(part.strip() for part in said):
+            seen.append(self.observe("user", "\n".join(said), self.policy.source_label("user")))
+        return seen[-1]
+
+    def _note(self, source: str, content: Any) -> Observation:
+        """Record something that the agent read and that nobody vouches for, unless the policy names its source."""
+        source = NOTE if source in ("user", "system") else source  # nothing gets their label by its name
+        known = self.policy.source_label(source) if source in self.policy.sources else None
+        return self.observe(source, content, known or Label(False, self.policy.unknown_output.level).join(self.policy.output_label(source)))
 
     def system(self, text: Any) -> Observation:
         return self.observe("system", text, self.policy.source_label("system"))
@@ -206,7 +223,12 @@ class Flow:
     def tool_result(self, tool: str, content: Any, *, label: Label | dict[str, Any] | str | None = None,
                     args: dict[str, Any] | None = None, failed: bool = False) -> Observation:
         """Record what a tool returned. ``args`` are the arguments it was called with: they say which page, file or list
-        this is, and which call it answers. After a call that ``failed`` the user's order for it still stands."""
+        this is, and which call it answers. After a call that ``failed`` the user's order for it still stands.
+
+        A result is at most as trusted as these arguments: a tool that repeats a value of a stranger does not vouch for it.
+        Without ``args`` it is at most as trusted as all that the agent has read. The text of an error is never trusted. A
+        ``label`` of your own that says "trusted" counts as you give it, but for an error."""
+        call = None
         if args is not None:
             with contextlib.suppress(KeyError):  # a recorded call may name a handle of another session
                 args = self.resolve(args)
@@ -220,7 +242,24 @@ class Flow:
                 order = self._requests.cover(rule.deeds(tool), rule.asked(args), [], set(), rule.free(args))
             if failed and isinstance(order, Use):
                 order.give_back()
-        return self.observe(tool, content, label if label is not None else self.policy.output_label(tool), args=args)
+        given = self._returned(tool, args, call)
+        given = given if label is None else parse_label(label, tool, given)
+        return self.observe(tool, content, Label(False, given.level, given.sources) if failed else given, args=args)
+
+    def _returned(self, tool: str, args: dict[str, Any] | None, call: Decision | None = None) -> Label:
+        """The label of what a tool returns to a call with ``args``."""
+        label = self.policy.output_label(tool)
+        if not label.trusted:
+            return label
+        if call is not None:
+            held = [*call.labels.values()]
+        elif args is not None:
+            held = [self._label_of(value)[0] for value in args.values()]
+        else:  # nobody says which call it answers: the agent chose the arguments after all that it has read
+            held = [self._context, *(about for made in self.decisions if made.tool == tool and not made.outcome
+                                     for about in made.labels.values())]
+        strange = [about for about in held if not about.trusted]  # the strangers wrote where these were read, not in the tool
+        return Label(False, label.level, frozenset().union(*(about.sources for about in strange))) if strange else label
 
     def clear_context(self) -> None:
         """Start a fresh model context (a new sub-agent, a cleared conversation). Observations stay for provenance."""
@@ -230,9 +269,11 @@ class Flow:
 
     # Keeping untrusted content out of the context ----------------------------------------------
 
-    def store(self, source: str, content: Any, *, label: Label | dict[str, Any] | str | None = None) -> str:
-        """Keep content out of the model's context and return a handle the model can pass to tools."""
-        default = self.policy.output_label(source)
+    def store(self, source: str, content: Any, *, label: Label | dict[str, Any] | str | None = None,
+              args: dict[str, Any] | None = None) -> str:
+        """Keep content out of the model's context and return a handle the model can pass to tools. When a tool returned it,
+        ``args`` are the arguments of the call, and count as in ``tool_result``."""
+        default = self.policy.source_label(source) if source in self.policy.sources else self._returned(source, args)
         label = default if label is None else parse_label(label, source, default)
         ref = f"[[ref:{next(self._refs)}]]"
         self.vault[ref] = Stored(ref, source, content, label, len(self.observations) + 1)
@@ -248,15 +289,10 @@ class Flow:
         return stored.content
 
     def quarantine(self, fn: Callable[..., Any], *inputs: Any, source: str = "quarantine") -> str:
-        """Run ``fn`` (for example a model with no tools) on stored content and store its result
+        """Run ``fn`` (for example a model with no tools) on stored content, or on values of your own, and store its result
         under the joined label of its inputs, without the result entering the context."""
-        values, labels = [], []
-        for item in inputs:
-            value, found = self._resolve(item)
-            values.append(value)
-            labels += found
-        label = labels[0].join(*labels[1:]) if labels else Label(True, "public")
-        result = fn(*values)
+        label = Label(True, "public").join(*(self._label_of(item)[0] for item in inputs))
+        result = fn(*(self._resolve(item)[0] for item in inputs))
         return self.store(source, result, label=Label(label.trusted, label.level, label.sources | {source}
                                                        if not label.trusted else frozenset()))
 
@@ -443,6 +479,9 @@ class Flow:
                             because="" if action != "allow" else "reported" if violations else "ordered" if used else "", call=call,
                             args=self.resolve(args), said="\n".join(self._requests.texts), session=self.session, order=used)
         decision.sources = self._sources(tool, decision.args, found)
+        for violation, spots in found:  # for the question, and those first that no pattern of ``trusted_recipients`` knows
+            violation.found = sorted(dict.fromkeys(piece for _, piece in spots if piece),
+                                     key=lambda piece: self.policy.trusted_recipient(piece.partition(":")[2]))[:60]
         if action == "ask" and not answered:
             self._answered_before(decision)
         self.decisions.append(decision)
@@ -599,7 +638,7 @@ class Flow:
     def _record(self, decision: Decision, result: Any, store: bool) -> Any:
         if store:
             decision.outcome = "done"
-            return self.store(decision.tool, result)
+            return self.store(decision.tool, result, label=self._returned(decision.tool, decision.args, decision))
         self.tool_result(decision.tool, result, args=decision.args)
         return result
 

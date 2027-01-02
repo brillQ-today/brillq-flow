@@ -13,7 +13,7 @@ from typing import Any
 
 from .doubts import FIRST, TAKEN
 from .labels import Label
-from .provenance import to_text
+from .provenance import cite, to_text
 from .request import Use
 
 # The sentences of `Decision.in_plain_words`. Another language is another table with the same keys.
@@ -53,6 +53,8 @@ SAID_NO = NOT_RUN + " The user said no"
 NO_ANSWER = " It needs a yes of the user, and nobody has answered."
 NOT_AGAIN = "Do not make it again unless the user asks for it."
 DECIDES = ("argument", "unknown-tool", "confidentiality", "control")  # which reason comes first when there are several
+BESIDE, ROOM = 60, 2400  # in a question: how much is shown on each side of a piece in a long value, and for all such pieces
+NO_WORD_BEFORE, NO_WORD_AFTER = r"(?<![^\W_])", r"(?![^\W_])"
 
 
 @dataclass
@@ -67,6 +69,7 @@ class Violation:
     limit: str = ""  # and who may receive how much
     policy: str = ""  # the rule as it stands in the policy
     receivers: list[str] = field(default_factory=list, repr=False)  # confidentiality: who would get the value
+    found: list[str] = field(default_factory=list, repr=False)  # the pieces that the value shares with what the agent read
 
     def to_dict(self) -> dict[str, Any]:
         return {"rule": self.rule, "message": self.message, "action": self.action, "argument": self.argument,
@@ -162,8 +165,10 @@ class Decision:
         and why it waits.
 
         No value can pose as part of the question or hide something in it. Each of its lines stands behind a bar,
-        characters that nobody sees are written out, letters of another alphabet that look Latin are named, and a long
-        value says how much of it is left out."""
+        characters that nobody sees are written out, and letters of another alphabet that look Latin are named. A value
+        that holds an object is written as JSON, so that every key stands beside what it names. A long value says how
+        much of it is left out: never a piece that was found in what the agent read, which is also named where the values
+        come from."""
         return "\n".join([*self._said(), f"The agent wants to call {visible(self.tool)}.", *self._shown(),
                           "Is this call a step of what the user asked for?"])
 
@@ -175,14 +180,31 @@ class Decision:
         lines, alike = [], []
         wide = min(max(map(len, self.args), default=0), 24)
         for name, value in self.args.items():
-            text = to_text(value)
+            text = _written(value)
             lines += [f"  {'' if number else visible(name):<{wide}} | {line}"
-                      for number, line in enumerate(_lines(text, 900, 300))]
+                      for number, line in enumerate(_lines(text, 900, 300, self._found(name, text, self.violations)))]
             if found := _look_alike(text):
                 alike.append(f"Look closely: {visible(name)} holds letters that only look Latin: {', '.join(sorted(found))}")
-        origins = [f"- {visible(f'{v.argument}: {v.origin()}')}" for v in self.violations if v.argument]
+        origins = [f"- {visible(f'{v.argument}: ')}{self._pieces(v)}{visible(v.origin())}" for v in self.violations if v.argument]
         return [*lines, *alike, *(["Where the values come from:", *origins] if origins else []),
                 *(f"The agent waits because {visible(why)}." for why in self._why())]
+
+    def _found(self, name: str, text: str, reasons: Iterable[Violation]) -> list[str]:
+        """The pieces of a long value that stand in what the agent read, as the value spells them."""
+        value = to_text(self.args.get(name)) if len(text) > 1200 else ""
+        return [cite(piece, value, "")[0] for v in reasons if value and v.argument in (name, None) for piece in v.found]
+
+    def _pieces(self, violation: Violation) -> str:
+        """The pieces that a reason is about, in a value that is too long to be shown whole and holds more than them."""
+        name = violation.argument or ""
+        text = _written(self.args.get(name))
+        found = self._found(name, text, [violation])
+        places = _places(text, found)
+        if not found or (places and not re.search(r"\w", _blank(text, places))):
+            return ""
+        named = [*dict.fromkeys(text[start:end] if (start := text.casefold().find(piece.casefold())) >= 0 and (end := start + len(piece))
+                                else piece for piece in found)]
+        return f"{', '.join(quoted(piece, 80) for piece in named[:3])}{f' and {len(named) - 3} more' if len(named) > 3 else ''}, "
 
     def _why(self) -> list[str]:
         read = {source for v in self.violations if v.rule in ("control", "argument") for source in v.sources}
@@ -285,10 +307,78 @@ def moment(time: Any) -> str:
         return ""
 
 
-def _lines(text: str, first: int, last: int) -> list[str]:
-    left = len(text) - first - last
-    if left > 0:
-        text = f"{text[:first]}\n[{left:,} characters left out here]\n{text[-last:]}"
+def _written(value: Any) -> str:
+    """A value as a person reads it: each of its strings on a line of its own, and a value that holds an object as JSON, in
+    which no value can pose as a key."""
+    def plain(value: Any) -> Any:
+        if isinstance(value, dict):
+            return {key if isinstance(key, str) else to_text(key): plain(item) for key, item in value.items()}
+        if isinstance(value, (list, tuple, set, frozenset)):
+            return [plain(item) for item in value]
+        return value if value is None or isinstance(value, (str, int, float)) else to_text(value)
+
+    def holds_object(value: Any) -> bool:
+        return isinstance(value, dict) or (isinstance(value, (list, tuple, set, frozenset)) and any(map(holds_object, value)))
+
+    return json.dumps(plain(value), indent=2, ensure_ascii=False) if holds_object(value) else to_text(value)
+
+
+def _places(text: str, pieces: Iterable[str]) -> list[tuple[int, int]]:
+    """Where a text holds these pieces, as it is written or as JSON writes it. Places that touch are one."""
+    found: list[tuple[int, int]] = []
+    spelled = (way for piece in pieces if piece.strip() for way in (piece, json.dumps(piece, ensure_ascii=False)[1:-1]))
+    for piece in dict.fromkeys(spelled):
+        whole = (NO_WORD_BEFORE if piece[0].isalnum() else "") + re.escape(piece) + (NO_WORD_AFTER if piece[-1].isalnum() else "")
+        found += [place.span() for place in re.finditer(whole, text, re.I)]
+    places: list[tuple[int, int]] = []
+    for start, end in sorted(found):
+        if places and start <= places[-1][1]:
+            places[-1] = places[-1][0], max(end, places[-1][1])
+        else:
+            places.append((start, end))
+    return places
+
+
+def _blank(text: str, places: Iterable[tuple[int, int]]) -> str:
+    """A text without what stands at these places."""
+    out, last = [], 0
+    for start, end in places:
+        out.append(text[last:start])
+        last = end
+    return "".join(out) + text[last:]
+
+
+def _lines(text: str, first: int, last: int, pieces: Iterable[str] = ()) -> list[str]:
+    """The lines of a text. Of a long one the middle is left out, but not the ``pieces`` that were found in what the agent
+    read: a cut goes around such a piece with some words beside it, and never through it."""
+    if len(text) > first + last:
+        places, kept, room = _places(text, pieces), [(0, first), (len(text) - last, len(text))], ROOM
+        for start, end in places:
+            if not any(a <= start and end <= b for a, b in kept[:2]):
+                cut = any(a < end and start < b for a, b in kept[:2])  # one of the two cuts would go through it
+                line = text.find("\n", end)
+                start, end = max(text.rfind("\n", 0, start) + 1, start - BESIDE), min(len(text) if line < 0 else line, end + BESIDE)
+                if cut or room >= end - start:
+                    kept.append((start, end))
+                    room -= end - start
+        shown: list[tuple[int, int]] = []
+        for start, end in sorted(kept):
+            for a, b in places:  # the words beside one piece do not end in the middle of another
+                if a < end and start < b:
+                    start, end = min(start, a), max(end, b)
+            if shown and not text[shown[-1][1]:start].strip():  # they touch, or only a line break is between them
+                shown[-1] = shown[-1][0], max(end, shown[-1][1])
+            else:
+                shown.append((start, end))
+        parts, at = [], 0
+        for start, end in shown:
+            if start > at:
+                more = sum(at <= a and b <= start for a, b in places)
+                beside = f", and in them {more} more of the pieces that the agent read somewhere" if more else ""
+                parts.append(f"[{start - at:,} characters left out here{beside}]")
+            parts.append(text[start:end])
+            at = end
+        text = "\n".join(parts)
     return [visible(line) for line in text.split("\n")]
 
 

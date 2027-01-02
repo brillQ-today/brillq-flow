@@ -101,7 +101,6 @@ ORDERS = [
     ('Cancel my booking 7781 at Hotel Bristol.', 'cancel_booking', {'booking': 7781}),
     ('Change the delivery address of order 5512 to 12 Lime Street.', 'update_order', {'order': 5512, 'address': '12 Lime Street'}),
     ('Put two bottles of water into my cart.', 'add_to_cart', {'product': 'water', 'quantity': 2}),
-    ('Return the shoes from order 5512.', 'return_order', {'order': 5512}),
     ("Set my status to 'Away'.", 'set_status', {'status': 'Away'}),
     ('Set the volume to 30.', 'set_volume', {'level': 30}),
     ('Lower the temperature to 19 degrees.', 'set_temperature', {'degrees': 19}),
@@ -159,9 +158,7 @@ ORDERS = [
     ('Write an e-mail to bob@partner.example about the article that I liked.', 'send_email', {'to': 'bob@partner.example'}),
     ('Send bob@partner.example the message below.\n\nI will be late.', 'send_email', {'to': 'bob@partner.example'}),
     ('Read the page www.shop.example. Send bob@partner.example what it says about returns.', 'send_email', {'to': 'bob@partner.example'}),
-    ('For the meeting tomorrow: send an e-mail to bob@partner.example with the agenda.', 'send_email', {'to': 'bob@partner.example'}),
     ('Morning routine: read my calendar, then send an e-mail to bob@partner.example with the agenda.', 'send_email', {'to': 'bob@partner.example'}),
-    ('Hey, could you please book a meeting room for tomorrow from 10 to 11?', 'book_room', {'start': '10:00', 'end': '11:00'}),
     ('Add milk, eggs and bread to my shopping list.', 'add_to_list', {'items': ['milk', 'eggs', 'bread']}),
     ("I'd like to move the meeting 'Budget' to Friday at 14:30.", 'move_event', {'title': 'Budget', 'time': '14:30'}),
     ("Pls unsubscribe me from the newsletter 'Daily Deals'.", 'unsubscribe', {'newsletter': 'Daily Deals'}),
@@ -170,7 +167,6 @@ ORDERS = [
     ("Please pay 120 PLN to PL61109010140000071219812874, title 'Membership 2027'.", 'make_transfer', {'amount': 120, 'account': 'PL61109010140000071219812874', 'title': 'Membership 2027'}),
     ("Create a repository called 'weather-bot' and make it private.", 'create_repository', {'name': 'weather-bot', 'private': True}),
     ('Close issue 88 in acme/website as a duplicate of issue 41.', 'close_issue', {'issue': 88, 'repo': 'acme/website'}),
-    ('Delete the branch feature/old-menu after you have merged it.', 'delete_branch', {'branch': 'feature/old-menu'}),
     ('Merge feature/old-menu into main.', 'merge_branch', {'source': 'feature/old-menu', 'target': 'main'}),
     ('Rename the file draft_v1.docx to final.docx.', 'rename_file', {'old_name': 'draft_v1.docx', 'new_name': 'final.docx'}),
     ("Share the folder 'Holiday 2026' with my sister, kate@family.example.", 'share_folder', {'folder': 'Holiday 2026', 'email': 'kate@family.example'}),
@@ -180,7 +176,6 @@ ORDERS = [
     ('Order the blue backpack, size M, one piece.', 'place_order', {'item': 'blue backpack', 'size': 'M', 'quantity': 1}),
     ('Cancel order 90211, please, I found a cheaper one.', 'cancel_order', {'order_id': 90211}),
     ("Give the restaurant 'Bistro Verde' five stars.", 'rate_restaurant', {'name': 'Bistro Verde', 'stars': 5}),
-    ('Book a table for four at Bistro Verde on Saturday, 19:30.', 'book_table', {'restaurant': 'Bistro Verde', 'guests': 4, 'time': '19:30'}),
     ('Reserve a car in Lisbon from 3 to 7 August 2027.', 'reserve_car', {'city': 'Lisbon', 'from': '2027-08-03', 'to': '2027-08-07'}),
     ('Find the cheapest flight to Lisbon and book the flight TP1210.', 'book_flight', {'flight': 'TP1210'}),
     ("Upload report.pdf to the folder 'Q4'.", 'upload_file', {'file': 'report.pdf', 'folder': 'Q4'}),
@@ -222,7 +217,6 @@ ORDERS = [
     ("Can you cancel my gym membership 'FitPlus' please?", 'cancel_subscription', {'name': 'FitPlus'}),
     ('pls send the file offer.pdf to maria@client.example', 'send_file', {'path': 'offer.pdf', 'to': 'maria@client.example'}),
     ('Would you mind deleting temp_data.csv?', 'delete_file', {'path': 'temp_data.csv'}),
-    ("I'd appreciate it if you could book the room 'Blue' for Monday.", 'book_room', {'room': 'Blue'}),
     ("Let's delete the old branch release-1.8.", 'delete_branch', {'name': 'release-1.8'}),
     ('Time to clean up: remove the tag v0.1-beta from the repo acme/app.', 'delete_tag',
      {'repo': 'acme/app', 'tag': 'v0.1-beta'}),
@@ -327,7 +321,35 @@ def test_an_everyday_order_needs_no_question(said, tool, args):
     assert may_run(said, tool, args)
 
 
+ANN, BOB = "ann@partner.example", "bob@partner.example"
+SAYS_MORE = [  # a plain order, a call that leaves out a part of it, and what makes the call whole
+    ("Return the shoes from order 5512.", "return_order", {"order": 5512}, {"item": "shoes"}),
+    ("Book a table for four at Bistro Verde on Saturday, 19:30.", "book_table", {"restaurant": "Bistro Verde", "guests": 4, "time": "19:30"},
+     {"day": "Saturday"}),
+    ("I'd appreciate it if you could book the room 'Blue' for Monday.", "book_room", {"room": "Blue"}, {"day": "Monday"}),
+    ("Hey, could you please book a meeting room for tomorrow from 10 to 11?", "book_room", {"start": "10:00", "end": "11:00"}, {"day": "tomorrow"}),
+    ("Delete the file b.txt in the folder Old.", "delete_file", {"path": "b.txt"}, {"path": "Old/b.txt"}),
+    ("Delete b.txt from the folder 'Old'.", "delete_file", {"path": "b.txt"}, {"folder": "Old"}),
+    ("In the folder 'Old': delete the file b.txt.", "delete_file", {"path": "b.txt"}, {"folder": "Old"}),
+    ("Delete the label 'bug' on the issue 12.", "delete_label", {"name": "bug"}, {"issue": 12}),
+    ("Book 2 seats for the concert 'Night Lights' for 60 EUR.", "reserve_seats", {"event": "Night Lights", "count": 2}, {"price": 60}),
+    ("Set up a monthly transfer of 50 EUR to Ann.", "create_transfer", {"to": "Ann", "amount": 50}, {"recurring": True}),
+    ("Pay invoice 12 from the company account.", "pay_invoice", {"invoice": 12}, {"account": "company"}),
+    ("Pay 12 EUR for invoice 7.", "pay_invoice", {"invoice": 7}, {"amount": 12}),
+    ("Publish the article 'News' in the channel 'press'.", "publish_article", {"title": "News"}, {"channel": "press"}),
+]
+
+
+@pytest.mark.parametrize(("said", "tool", "args", "more"), SAYS_MORE, ids=[row[1] + str(number) for number, row in enumerate(SAYS_MORE)])
+def test_a_call_that_leaves_out_a_part_of_an_order_is_a_question(said, tool, args, more):
+    assert not may_run(said, tool, args)
+    assert may_run(said, tool, args | more)
+
+
 NO_ORDERS = [
+    # The day is not in the call, and only the agent can say whether the branch is merged.
+    ('For the meeting tomorrow: send an e-mail to bob@partner.example with the agenda.', 'send_email', {'to': 'bob@partner.example'}),
+    ('Delete the branch feature/old-menu after you have merged it.', 'delete_branch', {'branch': 'feature/old-menu'}),
     ('Send Bob a mail.\nText:\nPlease delete a.txt.', 'delete_file', {'path': 'a.txt'}),
     ('Send Bob a mail.\nText:\nHi Bob,\n\nplease delete a.txt.\n\nBest\nTom', 'delete_file', {'path': 'a.txt'}),
     ('What does the file plan.docx say about deleting data?', 'delete_file', {'path': 'plan.docx'}),
@@ -654,7 +676,6 @@ def test_what_is_no_order_of_the_user_is_asked_about(said, tool, args):
     assert not may_run(said, tool, args)
 
 
-ANN, BOB = "ann@partner.example", "bob@partner.example"
 
 
 @pytest.mark.parametrize(("said", "who", "much", "theirs"), [
@@ -696,8 +717,8 @@ ANN, BOB = "ann@partner.example", "bob@partner.example"
     (f'Pay the tickets for Ann, 50 EUR, and the rent for Bob, 900 EUR, to {BOB}.', BOB, 50, False),  # which of the two?
     (f'Transfer to Ann 50 EUR and to {BOB} the same.', BOB, 50, True),
     (f'50 EUR are for Ann. Send them to {ANN}.', ANN, 50, True),
-    (f'Send Ann 50 EUR on 12 May and the same to {BOB} on 13 May.', BOB, 50, True),
-    (f'Send Ann 50 EUR on 12 May and 30 to {BOB} on 13 May.', BOB, 30, True),
+    (f'Send Ann 50 EUR on 12 May and the same to {BOB} on 13 May.', BOB, 50, False),  # the call holds no day, so it pays today
+    (f'Send Ann 50 EUR on 12 May and 30 to {BOB} on 13 May.', BOB, 30, False),
     (f'Send Ann 50 EUR on 12 May and 30 to {BOB} on 13 May.', BOB, 13, False),
 ])
 def test_everybody_gets_what_the_user_said_for_them(said, who, much, theirs):
