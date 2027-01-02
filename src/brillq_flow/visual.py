@@ -40,7 +40,7 @@ def draw(steps: Sequence[Step], flow: Flow) -> Stage:
     held = counts["ask"] + counts["deny"]
     marked = f"{held} of {len(steps)} tool calls"
     verdict = (f"{marked} held back before {'it' if held == 1 else 'they'} ran." if held
-               else f"All {len(steps)} tool calls may run.")
+               else "The only tool call may run." if len(steps) == 1 else f"All {len(steps)} tool calls may run.")
     shown = sorted(sorted(steps, key=lambda s: s.decision.action == "allow")[:7], key=lambda s: s.index)
     sources: dict[str, Observation] = {}
     for observation in flow.observations:

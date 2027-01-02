@@ -199,7 +199,7 @@ class TestLangChain:
             return {"said": flow.call("send_email", EVE, tools(sent)[1])}
 
         graph = StateGraph(dict).add_node("send", node).add_edge(START, "send").compile(checkpointer=InMemorySaver())
-        for answer, error in (({"decisions": []}, "1 calls wait for an answer, and 0 answers came"),
+        for answer, error in (({"decisions": []}, "calls that wait for an answer: 1, answers that came: 0"),
                               ({"decisions": [{"type": "respond", "message": "x"}]}, "not 'respond'"),
                               ({"decisions": [{"type": "edit", "edited_action": {"name": "wipe", "args": {}}}]}, "another question")):
             thread = {"configurable": {"thread_id": error}}

@@ -107,7 +107,7 @@ def _replay(args: argparse.Namespace) -> int:
             echo(f"#{step.index:<3} {step.tool:<{width}}  {mark:<5}  {lines[0] if lines else ''}".rstrip())
             for line in lines[1:]:
                 echo(f"{'':<{width + 13}}{line}")
-        echo(f"\n{len(steps)} tool calls: {counts['allow']} allowed, {counts['ask']} to ask about, "
+        echo(f"\n{_count(len(steps), 'tool call')}: {counts['allow']} allowed, {counts['ask']} to ask about, "
               f"{counts['deny']} denied")
     if args.report:
         from . import visual

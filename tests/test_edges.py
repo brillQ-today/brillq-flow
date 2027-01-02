@@ -178,3 +178,11 @@ def test_a_picture_of_a_call_with_more_sources_than_fit():
     stage, html = visual.draw(steps, flow), visual.report(steps, flow)
     check(stage, html)
     assert "1 of 1 tool calls" in stage.svg("light")
+
+
+def test_one_call_is_told_as_one(tmp_path, capsys):
+    talk, policy, report = tmp_path / "talk.json", tmp_path / "policy.json", tmp_path / "one.html"
+    talk.write_text(json.dumps([{"event": "user", "content": "Show order 7."}, {"event": "tool_call", "tool": "read_mail", "args": {"id": 7}}]), encoding="utf-8")
+    policy.write_text(json.dumps(POLICY), encoding="utf-8")
+    assert main(["replay", str(talk), "--policy", str(policy), "--report", str(report)]) == 0
+    assert "\n1 tool call: 1 allowed" in capsys.readouterr().out and "The only tool call may run." in report.read_text(encoding="utf-8")

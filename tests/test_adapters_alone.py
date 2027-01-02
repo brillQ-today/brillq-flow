@@ -99,7 +99,7 @@ def test_langchain(adapter, tmp_path):
     said[:] = [{"decisions": [{"type": "edit", "edited_action": {"name": "send_email", "args": ANN}}]}]
     [changed] = decide({"messages": [*turn[:-1], calls(("send_email", EVE, "c3"))]}, None)["messages"]
     assert changed.tool_calls[0]["args"] == ANN and read_log(log)[-1]["session"] == "42"
-    for answer, error in (({"decisions": []}, "0 answers"), ({"decisions": [{"type": "respond"}]}, "respond"),
+    for answer, error in (({"decisions": []}, "answers that came: 0"), ({"decisions": [{"type": "respond"}]}, "respond"),
                           ({"decisions": [{"type": "edit", "edited_action": {"name": "wipe", "args": {}}}]}, "another question")):
         said[:] = [answer]
         with pytest.raises(ValueError, match=error):

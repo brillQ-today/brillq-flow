@@ -65,7 +65,7 @@ def answers(response: Mapping[str, Any], decisions: Sequence[Decision]) -> list[
     """What a person said, from LangChain's `HITLResponse`: one answer for every question, in the same order."""
     given = response["decisions"]
     if len(given) != len(decisions):
-        raise ValueError(f"{len(decisions)} calls wait for an answer, and {len(given)} answers came")
+        raise ValueError(f"calls that wait for an answer: {len(decisions)}, answers that came: {len(given)}")
     return [_answer(answer, made) for answer, made in zip(given, decisions)]
 
 
